@@ -64,7 +64,7 @@ export function useDeckDraft(initial:Deck|undefined,onSync:(draft:Deck,saved:Dec
     // Rebase edits entered while IndexedDB was saving the earlier snapshot.
     if(latest!==draft){
      try{
-      const rebased=mergeDeck(draft,latest,saved);
+      const rebased=draft.slides===saved.slides?latest:mergeDeck(draft,latest,saved);
       base.current=saved;
       pending.current=undefined;
       setIssue(undefined);

@@ -8,20 +8,23 @@ export interface Deck {
 }
 export interface Layout { id: string; family: 'swiss'|'magazine'; title: string; html: string }
 export interface VendorTemplate { css: string; bodyClass: string; rootAttrs: Record<string,string>; before: string; after: string; runtime: string[]; motion: string }
-export type Bridge = { protocol: 'canvas-slides/1'; session: string; type: string; request?: string; payload?: any };
+export type Bridge = { protocol: 'canvas-slides/1'; session: string; generation?: number; type: string; request?: string; payload?: any };
 export const emptyNote = (title=''): Note => ({title,purpose:'',talk:[],transition:''});
 export const newId = () => crypto.randomUUID();
 export function clone<T>(value:T):T {return structuredClone(value);}
 export function duplicateSlide(slide:Slide):Slide {
   const copy=clone(slide);copy.id=newId();
+  if(copy.note.id===slide.id)copy.note.id=copy.id;
   copy.html=copy.html.replace(/data-cs-id="[^"]*"/g,()=>`data-cs-id="${newId()}"`).replace(/data-slide-id="[^"]*"/g,`data-slide-id="${copy.id}"`);
   return copy;
 }
+// Editor versions are immutable. Only the changed slide and its edited
+// fields are replaced, so undo never copies large embedded images.
 export class History {
   past: Deck[]=[]; future: Deck[]=[];
-  push(deck:Deck){this.past.push(clone(deck));if(this.past.length>60)this.past.shift();this.future=[];}
-  undo(current:Deck){const previous=this.past.pop();if(previous)this.future.push(clone(current));return previous;}
-  redo(current:Deck){const next=this.future.pop();if(next)this.past.push(clone(current));return next;}
+  push(deck:Deck){this.past.push(deck);if(this.past.length>60)this.past.shift();this.future=[];}
+  undo(current:Deck){const previous=this.past.pop();if(previous)this.future.push(current);return previous;}
+  redo(current:Deck){const next=this.future.pop();if(next)this.past.push(current);return next;}
 }
 export function validateDeck(value:unknown):asserts value is Deck {
   const d=value as Deck;
