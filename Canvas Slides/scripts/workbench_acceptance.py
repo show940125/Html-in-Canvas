@@ -1,5 +1,6 @@
 """Canvas Slides MV3 workshop flows in a disposable browser profile."""
 from pathlib import Path
+from export_control import export_download
 from tempfile import TemporaryDirectory
 import json
 import zipfile
@@ -246,8 +247,7 @@ with sync_playwright() as p, TemporaryDirectory(prefix="canvas-slides-ux-") as p
         page.get_by_role("button", name="匯出", exact=True).click()
         exporter = page.get_by_role("dialog", name="匯出簡報")
         expect(exporter.get_by_text("全部 5 頁，含隱藏頁", exact=False)).to_be_visible()
-        with page.expect_download() as info:
-            exporter.get_by_role("button", name="可再編輯專案 ZIP", exact=False).click()
+        info = export_download(page, "可再編輯專案 ZIP")
         zip_path = OUT / "workbench-project.zip"
         info.value.save_as(zip_path)
         expect(exporter.get_by_role("status")).to_contain_text("檔案已交給瀏覽器下載")
@@ -273,8 +273,7 @@ with sync_playwright() as p, TemporaryDirectory(prefix="canvas-slides-ux-") as p
         assert 0 <= recovery["x"] <= recovery["x"] + recovery["width"] <= 390
         expect(page.get_by_label("簡報名稱")).to_have_value("保留未保存的修改")
         save_alert.get_by_role("button", name="匯出備份").click()
-        with page.expect_download() as download:
-            exporter.get_by_role("button", name="可再編輯專案 ZIP", exact=False).click()
+        download = export_download(page, "可再編輯專案 ZIP")
         with zipfile.ZipFile(download.value.path()) as archive:
             assert json.loads(archive.read("project.json"))["title"] == "保留未保存的修改"
         page.get_by_role("button", name="關閉對話框").click()

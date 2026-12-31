@@ -1,5 +1,6 @@
 """Real MV3 acceptance. Uses installed Chrome in a disposable profile; no user profile changes."""
 from pathlib import Path
+from export_control import export_download
 from playwright.sync_api import sync_playwright
 import json, traceback, uuid, sys, zipfile
 import pymupdf
@@ -66,7 +67,7 @@ with sync_playwright() as p:
         page.get_by_role('textbox',name='講者提詞').fill('第一點\n第二點')
         page.locator('.canvas-heading').click()
         page.get_by_role('button',name='匯出',exact=True).click()
-        with page.expect_download() as info:page.get_by_role('button',name='可再編輯專案',exact=False).click()
+        info=export_download(page,'可再編輯專案')
         download=info.value;path=OUT/('roundtrip-dom.zip' if dom else 'roundtrip-native.zip');download.save_as(path)
         with zipfile.ZipFile(path) as z:project=json.loads(z.read('project.json'));html=z.read('presentation.html').decode()
         check('ZIP retains edits, stable notes and source',len(project['slides'])==2 and project['slides'][1]['note']['talk']==['第一點','第二點'] and '繁體中文簡報 · 已編輯' in project['slides'][0]['html'])

@@ -1,4 +1,5 @@
 from pathlib import Path
+from export_control import export_download
 from playwright.sync_api import expect, sync_playwright
 import json,uuid,traceback,struct,zlib,zipfile
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'output'/'advanced';OUT.mkdir(parents=True,exist_ok=True)
@@ -39,23 +40,9 @@ with sync_playwright() as p:
   page.get_by_role('tab',name='圖層',exact=True).click();page.locator(f'[data-layer-id="{circle_id}"]').click();page.get_by_role('tab',name='屬性',exact=True).click();page.get_by_role('button',name='鎖定或解鎖物件').click();check('lock is persisted on the object',frame.locator(f'[data-cs-id="{circle_id}"]').get_attribute('data-cs-locked')=='true')
   expect(page.get_by_role('button',name='刪除物件')).to_be_disabled();check('locked object cannot be deleted',frame.locator(f'[data-cs-id="{circle_id}"]').count()==1)
   page.get_by_role('button',name='匯出',exact=True).click()
-  dialog=page.get_by_role('dialog',name='匯出簡報')
-  expect(dialog).to_be_visible()
-  expect(dialog.get_by_role('heading')).to_be_focused()
-  page.evaluate('()=>document.fonts.ready.then(()=>true)')
-  def export_file(name):
-   control=dialog.get_by_role('button',name=name,exact=False)
-   expect(control).to_be_enabled()
-   label=control.locator('strong')
-   label.hover()
-   with page.expect_download() as transfer:
-    label.click()
-    expect(dialog.locator('[data-export-phase]')).to_have_attribute('data-export-phase','done',timeout=20000)
-    print('Export confirmed',name,flush=True)
-   return transfer.value
-  png_download=export_file('目前投影片 PNG')
+  png_download=export_download(page,'目前投影片 PNG').value
   png_download.save_as(OUT/'generic-export.png');check('native full-page PNG exports actual pixels',(OUT/'generic-export.png').stat().st_size>2000)
-  zip_download=export_file('可再編輯專案')
+  zip_download=export_download(page,'可再編輯專案').value
   zip_download.save_as(OUT/'generic-project.zip');page.get_by_role('button',name='關閉對話框').click();page.locator('input[type=file]').first.set_input_files(str(OUT/'generic-project.zip'));page.get_by_role('button',name='匯入並開始編輯').click();page.wait_for_function('() => document.querySelector("input[aria-label=簡報名稱]").value.includes("匯入副本")');frame.wait_for_selector('[data-slide-id="one"]',state='attached');check('project ZIP reimports geometry and embedded image',frame.locator('h1[data-cs-free]').count()==1 and frame.locator('img').evaluate('(e)=>e.src.startsWith("data:")'))
   page.screenshot(path=str(OUT/'generic-editor.png'))
   check('no uncaught errors during free editing and roundtrip',not errors,errors)

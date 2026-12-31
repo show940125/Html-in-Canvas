@@ -1,5 +1,6 @@
 """Real MV3 regression for theme fidelity, sequential builds and print readiness."""
 from pathlib import Path
+from export_control import export_download
 from playwright.sync_api import sync_playwright
 import json, uuid, zipfile
 import pymupdf
@@ -44,9 +45,9 @@ with sync_playwright() as p:
             f.locator('#cs-canvas').screenshot(path=str(OUT/f'editor-{attempt}.png'))
             check(f'repeated ZIP import keeps forest pixels {attempt+1}',green(pixel(OUT/f'editor-{attempt}.png')),pixel(OUT/f'editor-{attempt}.png'))
         page.get_by_role('button',name='匯出',exact=True).click()
-        with page.expect_download() as d:page.get_by_role('button',name='目前投影片 PNG',exact=False).click()
+        d=export_download(page,'目前投影片 PNG')
         d.value.save_as(OUT/'cover.png');check('PNG preserves forest background',green(pixel(OUT/'cover.png')),pixel(OUT/'cover.png'))
-        with page.expect_download() as d:page.get_by_role('button',name='獨立 HTML 簡報',exact=False).click()
+        d=export_download(page,'獨立 HTML 簡報')
         d.value.save_as(OUT/'presentation.html')
         portable=ctx.new_page();portable.on('pageerror',lambda e:errors.append(str(e)));portable.goto((OUT/'presentation.html').as_uri());portable.wait_for_load_state('networkidle');portable.wait_for_function('()=>typeof window.__csAdvance==="function"');portable.screenshot(path=str(OUT/'portable.png'))
         check('portable HTML preserves forest pixels',green(pixel(OUT/'portable.png')),pixel(OUT/'portable.png'))

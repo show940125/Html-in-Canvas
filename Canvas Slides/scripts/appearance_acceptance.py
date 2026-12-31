@@ -1,6 +1,7 @@
 """Verify appearance settings in the actual Chrome MV3 extension."""
 import re
 from pathlib import Path
+from export_control import export_download
 from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
@@ -97,8 +98,7 @@ with sync_playwright() as p, TemporaryDirectory(prefix="canvas-slides-appearance
         expect(trigger).to_be_focused()
         print("PASS all eight palettes render, primary text contrast is at least 4.5:1, slide pixels stay intact", flush=True)
         page.get_by_role("button", name="匯出", exact=True).click()
-        with page.expect_download() as info:
-            page.get_by_role("button", name="獨立 HTML 簡報", exact=False).click()
+        info = export_download(page, "獨立 HTML 簡報")
         html = info.value.path().read_text(encoding="utf-8")
         assert 'data-theme="forest-ink"' in html and "canvas-slides-appearance" not in html
         page.keyboard.press("Escape")
