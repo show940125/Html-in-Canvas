@@ -137,8 +137,8 @@
 
 .graphite .welcome {background:var(--stage);color:var(--ink)}
 .graphite .welcome p {color:var(--muted)}
-.graphite .toast {background:var(--studio-success-bg);color:var(--success);border:1px solid color-mix(in srgb,var(--success) 42%,var(--border));max-width:calc(100vw - 24px);bottom:44px}
-.graphite .toast button {color:var(--success);background:transparent}
+.graphite .toast {pointer-events:none;background:var(--studio-success-bg);color:var(--success);border:1px solid color-mix(in srgb,var(--success) 42%,var(--border));max-width:calc(100vw - 24px);bottom:44px}
+.graphite .toast button {pointer-events:auto;color:var(--success);background:transparent}
 .graphite dialog.modal {background:var(--panel);border-color:var(--studio-line);border-radius:14px;padding:22px;box-shadow:0 20px 80px var(--studio-shadow)}
 .graphite dialog::backdrop {background:var(--studio-overlay)}
 .graphite .modal-heading {padding-bottom:0;border:0;margin-bottom:16px}
