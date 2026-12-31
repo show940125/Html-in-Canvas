@@ -14,6 +14,11 @@ def check(name,value,detail=None):
  if not value:raise AssertionError((name,detail))
 def settle(page):
  page.wait_for_timeout(320);page.wait_for_function('()=>document.querySelector(".board-surface").dataset.layoutMotion==="idle"');page.locator('.save-state.saved').wait_for(state='attached')
+ page.evaluate('''async()=>{const roots=document.querySelectorAll('.app-v3,.workspace-fold,.workspace');
+    const transitions=[...roots].flatMap(el=>el.getAnimations()).filter(a=>a instanceof CSSTransition);
+    await Promise.allSettled(transitions.map(a=>a.finished));
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+ }''')
 def data(page):
  return page.evaluate('''async()=>{const db=await new Promise(r=>{const q=indexedDB.open('canvas-clipper');q.onsuccess=()=>r(q.result)});const rows=await new Promise(r=>{const q=db.transaction('projects').objectStore('projects').getAll();q.onsuccess=()=>r(q.result)});db.close();return rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0]}''')
 def point(page,loc,dx=20,dy=15):
@@ -76,7 +81,12 @@ try:
      cards=page.locator('.clip-card');before=data(page);box=point(page,cards.nth(2).locator('h2'));page.mouse.down();page.mouse.move(box['x']-90,box['y']+570,steps=10);page.mouse.up();settle(page);after=data(page)
      check(mode+' body drag works with cropped card header',after['cards'][2]['x']<before['cards'][2]['x']-60 and after['cards'][2]['y']>before['cards'][2]['y']+400,dict(before=[before['cards'][2]['x'],before['cards'][2]['y']],after=[after['cards'][2]['x'],after['cards'][2]['y']]))
      page.get_by_role('button',name='復原操作',exact=True).click();settle(page)
-     cards.nth(2).locator('h2').dblclick();reader=page.get_by_role('dialog',name='全文閱讀');reader.wait_for();check(mode+' body double click still opens the reader',reader.count()==1);reader.get_by_role('button',name='關閉閱讀',exact=True).click();settle(page)
+     cards.nth(2).locator('h2').dblclick();reader=page.get_by_role('dialog',name='全文閱讀');reader.wait_for();check(mode+' body double click still opens the reader',reader.count()==1);reader.get_by_role('button',name='關閉閱讀',exact=True).click()
+     # The reader stays modal during its close animation. A raw mouse down
+     # before it detaches is intercepted, even if the board is already idle.
+     page.locator('dialog.reader-dialog').wait_for(state='detached')
+     settle(page)
+     cards.nth(2).locator('h2').click(position={'x':20,'y':15},trial=True)
      before=data(page);board=page.locator('.board-surface').bounding_box();frame=page.locator(f'[data-group-id="{groupA}"]');box=point(page,cards.nth(2).locator('h2'));page.mouse.down()
      page.evaluate('''()=>{
        const frame=document.querySelector('.group-frame');
