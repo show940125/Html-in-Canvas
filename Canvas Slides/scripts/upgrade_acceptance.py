@@ -18,6 +18,22 @@ def run(baseline: Path, candidate: Path):
     launch = {"executable_path": str(chrome)} if chrome.is_file() else {"channel": "chromium"}
     title = "升級驗收 · 維他命 C"
     note = "升級前已儲存的中文提詞"
+    from random import Random
+    rng=Random(310071)
+    extra={i:''.join(rng.choices('繁中🍊abc語音',k=i*5))+'\n第二行' for i in [2,4,1,3]}
+    def other_pages(page,write):
+        if tuple(map(int,before['version'].split('.'))) < (0,2,0):
+            return
+        for i,content in extra.items():
+            page.locator('.slide-thumb').nth(i).click()
+            page.wait_for_function('i=>document.querySelectorAll(".slide-thumb")[i].classList.contains("active")&&!document.querySelector("[aria-label=播放]").disabled',arg=i)
+            field=page.get_by_role("textbox",name="講者提詞")
+            if write:
+                field.fill(content)
+            else:
+                expect(field).to_have_value(content)
+        page.locator('.slide-thumb').first.click()
+        expect(page.get_by_role("textbox",name="講者提詞")).to_have_value(note)
     extension_id = "ehmlgpnbnkmfggnamoknkaadeojokeki"
 
     with TemporaryDirectory(prefix="canvas-slides-upgrade-") as folder, sync_playwright() as p:
@@ -51,6 +67,7 @@ def run(baseline: Path, candidate: Path):
             page.get_by_label("簡報名稱", exact=True).fill(title)
             page.get_by_role("button", name="講者備註", exact=False).click()
             page.get_by_role("textbox", name="講者提詞").fill(note)
+            other_pages(page,True)
             page.get_by_label("簡報名稱", exact=True).click()
             expect(page.get_by_text("已存到此瀏覽器", exact=True)).to_be_visible()
             project_id = page.evaluate("localStorage.getItem('canvas-slides-last')")
@@ -67,6 +84,7 @@ def run(baseline: Path, candidate: Path):
             assert page.evaluate("localStorage.getItem('canvas-slides-last')") == project_id
             page.get_by_role("button", name="講者備註", exact=False).click()
             expect(page.get_by_role("textbox", name="講者提詞")).to_have_value(note)
+            other_pages(page,False)
             page.get_by_role("button", name="操作說明").click()
             expect(page.get_by_role("dialog").get_by_text(f"Canvas Slides v{after['version']}", exact=True)).to_be_visible()
             assert page.evaluate("chrome.runtime.getManifest().version") == after["version"]

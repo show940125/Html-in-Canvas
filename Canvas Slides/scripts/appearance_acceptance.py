@@ -81,6 +81,12 @@ with sync_playwright() as p, TemporaryDirectory(prefix="canvas-slides-appearance
                 assert contrast(*colors) >= 4.5, (mode, accent, colors)
                 accents.append(colors[1])
             assert len(set(accents)) == 4, (mode, accents)
+        from random import Random
+        rng=Random(310071)
+        for _ in range(12):
+            panel.get_by_text(rng.choice(['日間','夜間']), exact=True).click()
+            panel.get_by_text(rng.choice(['琥珀','靛藍','森林','莓紫']), exact=True).click()
+            assert stage.evaluate(paint)==pixels
         panel.get_by_text("日間", exact=True).click()
         panel.get_by_text("靛藍", exact=True).click()
         assert stage.evaluate(paint) == pixels

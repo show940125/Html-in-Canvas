@@ -51,7 +51,7 @@ with sync_playwright() as p, TemporaryDirectory(prefix="canvas-slides-ux-") as p
     context = p.chromium.launch_persistent_context(
         profile, **options, headless=True, accept_downloads=True,
         ignore_default_args=["--disable-extensions"],
-        args=["--enable-unsafe-extension-debugging", "--enable-blink-features=CanvasDrawElement"],
+        args=["--force-device-scale-factor=1.5", "--enable-unsafe-extension-debugging", "--enable-blink-features=CanvasDrawElement"],
         viewport={"width": 1440, "height": 900}, reduced_motion="reduce", device_scale_factor=1.5,
     )
     try:
@@ -107,6 +107,10 @@ with sync_playwright() as p, TemporaryDirectory(prefix="canvas-slides-ux-") as p
             for _ in range(8):
                 page.keyboard.press("Tab")
                 assert dialog.evaluate("(el)=>el.contains(document.activeElement)"), (label, page.evaluate("document.activeElement.outerHTML.slice(0,260)"))
+            from random import Random
+            for key in Random(310071+len(label)).choices(['Tab','Shift+Tab'],k=17):
+                page.keyboard.press(key)
+                assert dialog.evaluate("(el)=>el.contains(document.activeElement)"), (label,key)
             page.keyboard.press("Shift+Tab")
             assert dialog.evaluate("(el)=>el.contains(document.activeElement)"), (label, page.evaluate("document.activeElement.outerHTML.slice(0,260)"))
             page.keyboard.press("Escape")

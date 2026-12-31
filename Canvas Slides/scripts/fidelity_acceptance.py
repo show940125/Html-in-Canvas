@@ -36,8 +36,11 @@ with sync_playwright() as p:
         page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(f'chrome-extension://{eid}/index.html');page.wait_for_load_state('networkidle');page.get_by_role('button',name='新建簡報',exact=True).click();page.get_by_role('button',name='新建瑞士風簡報',exact=True).click();page.frame_locator('iframe').first.locator('#cs-draw-root').wait_for(state='attached');f=frame(page);f.wait_for_selector('#cs-draw-root',state='attached')
         for attempt in range(2):
+            previous=page.evaluate("localStorage.getItem('canvas-slides-last')")
             page.locator('input[type=file]').first.set_input_files(str(SAMPLE/'維他命C_風格A_在線編輯測試.zip'))
-            page.get_by_role('button',name='匯入並開始編輯').click();f.wait_for_selector('[data-slide-id="vitamin-c-cover"]',state='attached');settled(f)
+            page.get_by_role('button',name='匯入並開始編輯').click()
+            page.wait_for_function('''id=>localStorage.getItem('canvas-slides-last')!==id && document.querySelector('[aria-label=播放]')?.disabled===false''',arg=previous)
+            f.wait_for_selector('[data-slide-id="vitamin-c-cover"]',state='attached');settled(f)
             f.locator('#cs-canvas').screenshot(path=str(OUT/f'editor-{attempt}.png'))
             check(f'repeated ZIP import keeps forest pixels {attempt+1}',green(pixel(OUT/f'editor-{attempt}.png')),pixel(OUT/f'editor-{attempt}.png'))
         page.get_by_role('button',name='匯出',exact=True).click()
