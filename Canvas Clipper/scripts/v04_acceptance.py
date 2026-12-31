@@ -19,19 +19,36 @@ def data(page):
 def point(page,loc,dx=20,dy=15):
  box=loc.bounding_box();page.mouse.move(box['x']+dx,box['y']+dy);return box
 def sample_panel(page,selector,measure):
- trigger='收起左側欄' if measure=='column' else '收起上方欄'
- page.get_by_role('button',name=trigger,exact=True).evaluate('''(button,[selector,measure])=>{
-   window.panelSamples=[];
-   button.addEventListener('click',()=>{
-     const start=performance.now();
-     function sample(){
-       const e=document.querySelector(selector);
-       window.panelSamples.push(measure==='column'?parseFloat(getComputedStyle(e).gridTemplateColumns):e.getBoundingClientRect().height);
-       if(performance.now()-start<600)requestAnimationFrame(sample);
+ # A software renderer can skip the entire transition between animation frames.
+ # Seek the real CSS transition while it is created, and read rendered geometry.
+ side='left' if measure=='column' else 'top'
+ page.evaluate('''([selector,side])=>{
+   const app=document.querySelector('.app-v3'), panel=document.querySelector(selector);
+   const property=side==='left'?'grid-template-columns':'grid-template-rows';
+   const read=()=>side==='left'?parseFloat(getComputedStyle(panel).gridTemplateColumns):panel.getBoundingClientRect().height;
+   window.panelSamples=[read()];
+   const observer=new MutationObserver(()=>{
+     if(app.dataset[side]!=='closed')return;
+     observer.disconnect();
+     const transition=panel.getAnimations().find(a=>a.transitionProperty===property);
+     if(!transition)return;
+     const duration=transition.effect.getTiming().duration;
+     transition.pause();
+     for(const fraction of [.25,.5,.75]){
+       transition.currentTime=duration*fraction;
+       window.panelSamples.push(read());
      }
-     requestAnimationFrame(sample);
-   },{once:true});
- }''',[selector,measure])
+     transition.finish();
+     window.panelSamples.push(read());
+   });
+   observer.observe(app,{attributes:true,attributeFilter:['data-'+side]});
+ }''',[selector,side])
+ trigger='收起左側欄' if side=='left' else '收起上方欄'
+ page.get_by_role('button',name=trigger,exact=True).click()
+ page.locator(f'.app-v3[data-{side}=closed]').wait_for()
+ samples=page.evaluate('window.panelSamples')
+ assert len(samples)==5 and samples[0]>samples[1]>samples[2]>samples[3]>samples[4],(selector,samples)
+ return samples[1:-1]
 fixture=json.loads((ROOT/'tests/fixtures/acceptance-fixture.json').read_text(encoding='utf-8'));project=fixture['project'];project['cards']=project['cards'][:3];project['view']={'x':0,'y':0,'zoom':1}
 for i,c in enumerate(project['cards']):
  c['x']=[72,524,876][i];c['y']=[120,120,-24][i];c['title']=['主題 A 的閱讀材料','主題 B 的閱讀材料','頂端被遮住也能拖曳'][i];c['tagIds']=[]
@@ -54,15 +71,20 @@ try:
      check(mode+' collapse controls belong to their own panels',page.locator('.sidebar').get_by_role('button',name='收起左側欄').count()==1 and page.locator('.editor-panel').get_by_role('button',name='收起右側欄').count()==1 and page.locator('.topbar').get_by_role('button',name='收起上方欄').count()==1)
      check(mode+' default card type is larger',page.locator('.card-content h2').first.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')>=18)
      page.screenshot(path=str(OUT/(mode+'-desktop.png')))
-     original=page.locator('.sidebar').bounding_box()['width'];sample_panel(page,'.app-v3','column');page.get_by_role('button',name='收起左側欄',exact=True).click();page.wait_for_timeout(650);samples=page.evaluate('window.panelSamples');check(mode+' panel moves through intermediate layout',any(44<w<original for w in samples),samples);settle(page);page.get_by_role('button',name='展開左側欄',exact=True).click();settle(page)
-     height=page.locator('.workspace-fold').bounding_box()['height'];sample_panel(page,'.workspace-fold','height');page.get_by_role('button',name='收起上方欄',exact=True).click();page.wait_for_timeout(650);samples=page.evaluate('window.panelSamples');check(mode+' upper panel folds gradually',any(0<h<height for h in samples),samples);settle(page);page.get_by_role('button',name='展開上方欄',exact=True).click();settle(page)
+     original=page.locator('.sidebar').bounding_box()['width'];samples=sample_panel(page,'.app-v3','column');check(mode+' panel moves through intermediate layout',any(44<w<original for w in samples),samples);settle(page);page.get_by_role('button',name='展開左側欄',exact=True).click();settle(page)
+     height=page.locator('.workspace-fold').bounding_box()['height'];samples=sample_panel(page,'.workspace-fold','height');check(mode+' upper panel folds gradually',any(0<h<height for h in samples),samples);settle(page);page.get_by_role('button',name='展開上方欄',exact=True).click();settle(page)
      cards=page.locator('.clip-card');before=data(page);box=point(page,cards.nth(2).locator('h2'));page.mouse.down();page.mouse.move(box['x']-90,box['y']+570,steps=10);page.mouse.up();settle(page);after=data(page)
      check(mode+' body drag works with cropped card header',after['cards'][2]['x']<before['cards'][2]['x']-60 and after['cards'][2]['y']>before['cards'][2]['y']+400,dict(before=[before['cards'][2]['x'],before['cards'][2]['y']],after=[after['cards'][2]['x'],after['cards'][2]['y']]))
      page.get_by_role('button',name='復原操作',exact=True).click();settle(page)
      cards.nth(2).locator('h2').dblclick();reader=page.get_by_role('dialog',name='全文閱讀');reader.wait_for();check(mode+' body double click still opens the reader',reader.count()==1);reader.get_by_role('button',name='關閉閱讀',exact=True).click();settle(page)
      before=data(page);board=page.locator('.board-surface').bounding_box();frame=page.locator(f'[data-group-id="{groupA}"]');box=point(page,cards.nth(2).locator('h2'));page.mouse.down()
-     page.evaluate('''()=>{window.previewWidths=[];const start=performance.now();function sample(){window.previewWidths.push(parseFloat(document.querySelector('.group-frame').style.width));if(performance.now()-start<380)requestAnimationFrame(sample)}requestAnimationFrame(sample)}''')
-     page.mouse.move(board['x']+before['view']['x']+388*before['view']['zoom'],board['y']+before['view']['y']+200*before['view']['zoom']);page.locator('.drop-hint').wait_for();page.wait_for_timeout(400);widths=page.evaluate('window.previewWidths')
+     page.evaluate('''()=>{
+       const frame=document.querySelector('.group-frame');
+       window.previewWidths=[parseFloat(frame.style.width)];
+       window.widthObserver=new MutationObserver(()=>window.previewWidths.push(parseFloat(frame.style.width)));
+       widthObserver.observe(frame,{attributes:true,attributeFilter:['style']});
+     }''')
+     page.mouse.move(board['x']+before['view']['x']+388*before['view']['zoom'],board['y']+before['view']['y']+200*before['view']['zoom']);page.locator('.drop-hint').wait_for();page.wait_for_function('''()=>document.querySelector('.board-surface').dataset.layoutMotion==='idle'&&window.previewWidths.at(-1)>600''');widths=page.evaluate('()=>{widthObserver.disconnect();return window.previewWidths}')
      check(mode+' adaptive preview has real intermediate geometry',len(set(round(w,1) for w in widths))>=4 and any(365<w<680 for w in widths),widths)
      check(mode+' animated preview does not persist before release',data(page)['groups']==before['groups'])
      page.screenshot(path=str(OUT/(mode+'-magnetic-preview.png')));page.mouse.up();settle(page);check(mode+' animated drop commits target geometry',data(page)['groups'][0]['width']>600);page.get_by_role('button',name='復原操作',exact=True).click();settle(page)
