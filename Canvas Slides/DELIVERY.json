@@ -1,23 +1,29 @@
 {
-  "version": "0.1.2-preview",
-  "date": "2026-11-06",
+  "version": "0.4.0-preview",
+  "date": "2027-01-01",
   "extensionId": "ehmlgpnbnkmfggnamoknkaadeojokeki",
-  "artifact": "release/Canvas-Slides-v0.1.2-preview.zip",
-  "sha256": "fd5d6a08343e168b7c85d66b35fde6ca181ee65b9f7fa1c9579087b179ca0326",
-  "bytes": 1133378,
-  "distFilesCompared": 113,
-  "unitTestsPassed": 24,
+  "artifact": "release/Canvas-Slides-v0.4.0-preview.zip",
+  "sha256": "8f904bf7a578070cfcdec272755b4ce791637eb4579226d98935a49a20f777aa",
+  "bytes": 6481474,
+  "distFilesCompared": 123,
+  "unitTestsPassed": 48,
   "browserTests": {
-    "native": 13,
-    "dom": 13,
+    "native": 14,
+    "dom": 14,
     "advanced": 17,
     "layouts": 32,
-    "playback": 34,
+    "playback": 32,
     "fidelity": 35,
-    "vitaminCSample": 21
+    "vitaminCSample": 21,
+    "workbench": 16,
+    "appearance": 5,
+    "upgrade": 1
   },
-  "browser": "Chrome 157.0.8103.39 headless, isolated profiles",
+  "browser": "Chrome 159.0.8154.113 headless, isolated profiles",
   "manualAcceptanceComplete": false,
   "remoteWorkflow": ".github/workflows/canvas-slides.yml",
-  "webStorePublished": false
+  "webStorePublished": false,
+  "releaseTag": "canvas-slides-v0.4.0",
+  "report": "OPTIMIZATION.md",
+  "validationStepsPassed": 21
 }

@@ -1,6 +1,6 @@
 # 驗收、缺失和生成測試對照
 
-盤點來源為本工作樹可追溯的四個 Canvas Slides 提交（609980a、2baf35a、6c759e3、ad43631）、ACCEPTANCE.md、既有 tests 與 scripts 的測試斷言，以及這輪對話的具體回報。版本提交中的同一現象合併為一項。總數是這份清單的口徑，無從推定未留檔的問題。測試結果以當次 output 及 OPTIMIZATION.md 為準。
+盤點來源為優化前可追溯的四個 Canvas Slides 提交（609980a、2baf35a、6c759e3、ad43631）、ACCEPTANCE.md、既有 tests 與 scripts 的測試斷言，以及這輪對話的具體回報。版本提交中的同一現象合併為一項。總數是這份清單的口徑，無從推定未留檔的問題。測試結果以當次 output 及 OPTIMIZATION.md 為準。
 
 **讀法**　G 是生成多個輸入或操作序列，M 是固定情境或輸入矩陣，R 是在舊版重播或局部故障注入。M 不能代替 G。G 只覆蓋表列規則，不代表曾讓相同根因重現。檔名前綴 T 指 tests/，S 指 scripts/。種子 310071。fast-check 失敗輸出 seed、path、最小輸入，指定相同 seed、path 到 fc.assert 的選項即可重播。Chrome 固定案例保留截圖或 JSON，隨機案例另記動作和種子。
 

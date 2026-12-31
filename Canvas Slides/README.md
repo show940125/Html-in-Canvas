@@ -1,10 +1,17 @@
 # Canvas Slides · HTML 簡報編輯器
 
-**0.4.0 本機候選版，尚未公開發行。**
+Html in Canvas 系列的第二個 Chrome 插件。[v0.4.0 預覽版](https://github.com/show940125/Html-in-Canvas/releases/tag/canvas-slides-v0.4.0) 支援匯入 AI 生成的 HTML 簡報，在真實 HTML 上改字、換圖與自由排列，保存專案，再輸出可離線播放的 HTML。
 
-Html in Canvas 系列的第二個 Chrome 插件。[v0.3.1 預覽版](https://github.com/show940125/Html-in-Canvas/releases/tag/canvas-slides-v0.3.1)：匯入 AI 生成的 HTML 簡報，在真實 HTML 上改字、換圖與自由排列，保存專案，再輸出可離線播放的 HTML。
+## v0.4.0 更新
+
+- 連續點選縮圖時，先提交原頁編輯，再前往最後選定的頁面。載入中暫停依賴目前頁的操作，載入失敗可重試。
+- 保留跨分頁更新的提詞與標題，修正頁數上限衝突、複製備註和自由物件群組的問題。
+- 編輯只載入當前頁，復原共用沒有變動的內容。原生畫布和 HTML 相容模式都保留，專案格式維持第 1 版。
+- [效能與驗收結果](https://github.com/show940125/Html-in-Canvas/blob/canvas-slides-v0.4.0/Canvas%20Slides/OPTIMIZATION.md) 列出測試方法、改善幅度和限制。
 
 ## 使用
+
+既有使用者可先匯出可再編輯專案 ZIP，保存後關閉編輯和講者分頁，更新原安裝資料夾，在 Chrome 擴充功能管理頁按「重新載入」。保留原有安裝即可續用資料。
 
 1. 將發布 ZIP 解壓到固定資料夾。
 2. 開啟 Chrome 的擴充功能管理頁，啟用開發人員模式。
@@ -12,7 +19,7 @@ Html in Canvas 系列的第二個 Chrome 插件。[v0.3.1 預覽版](https://git
 4. 按插件圖示，開啟 Canvas Slides。
 5. 首次開啟可匯入 HTML、開啟五頁「維他命 C」範例，或新建瑞士風／雜誌風簡報。之後可從「專案」續編。
 
-Chrome 156 的原生模式需啟用 `chrome://flags/#canvas-draw-element` 後重新啟動瀏覽器。沒有原生 API 時保留 HTML 編輯、保存與 HTML／專案輸出；PNG 需要原生 API。Chrome 157 已通過本輪隔離設定檔的原生 MV3 自動測試；實體 IME、跨螢幕 DPI 與 GPU 驅動仍待人工驗收。
+Chrome 156 的原生模式需啟用 `chrome://flags/#canvas-draw-element` 後重新啟動瀏覽器。沒有原生 API 時保留 HTML 編輯、保存與 HTML／專案輸出；PNG 需要原生 API。Chrome 159 已通過本輪隔離設定檔的原生 MV3 自動測試；實體 IME、跨螢幕 DPI 與 GPU 驅動仍待人工驗收。
 
 ## 石墨工作室
 
