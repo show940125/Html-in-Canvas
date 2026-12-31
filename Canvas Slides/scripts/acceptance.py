@@ -22,7 +22,7 @@ with sync_playwright() as p:
     try:
         chrome=Path(r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe')
         options={'executable_path':str(chrome)} if chrome.is_file() else {'channel':'chromium'}
-        args=['--enable-unsafe-extension-debugging']
+        args=['--force-device-scale-factor=1.5','--enable-unsafe-extension-debugging']
         if not dom:args+=['--enable-blink-features=CanvasDrawElement']
         else:args+=['--disable-blink-features=CanvasDrawElement']
         context=p.chromium.launch_persistent_context(str(OUT/('profile-'+uuid.uuid4().hex[:8])),**options,headless=True,ignore_default_args=['--disable-extensions'],args=args,viewport={'width':1600,'height':1000},device_scale_factor=1.5,accept_downloads=True)
@@ -38,6 +38,7 @@ with sync_playwright() as p:
         frame=next(f for f in page.frames if 'stage.html' in f.url)
         frame.wait_for_selector('#cs-draw-root',state='attached',timeout=15000)
         check('MV3 sandbox stage loads',True)
+        check('DPI and sandbox viewport agree at 150%',frame.evaluate('devicePixelRatio===1.5 && innerWidth===1280 && innerHeight===720'))
         native=frame.locator('#cs-canvas').count()>0
         check('renderer mode matches requested capability',native!=dom,{'native':native,'domRun':dom})
         if native:frame.wait_for_function('() => Number(document.querySelector("#cs-canvas").dataset.paints)>0')

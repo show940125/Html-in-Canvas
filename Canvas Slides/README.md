@@ -1,5 +1,7 @@
 # Canvas Slides · HTML 簡報編輯器
 
+**0.4.0 本機候選版，尚未公開發行。**
+
 Html in Canvas 系列的第二個 Chrome 插件。[v0.3.1 預覽版](https://github.com/show940125/Html-in-Canvas/releases/tag/canvas-slides-v0.3.1)：匯入 AI 生成的 HTML 簡報，在真實 HTML 上改字、換圖與自由排列，保存專案，再輸出可離線播放的 HTML。
 
 ## 使用
@@ -44,7 +46,7 @@ Chrome 156 的原生模式需啟用 `chrome://flags/#canvas-draw-element` 後重
 | PNG | 原生 Canvas 完成字型與圖片解碼後，輸出目前投影片 |
 | PDF | 先建立完整靜態列印文件，等所有頁面字型與圖片完成，再選印表機或另存 PDF；文字保持可搜尋 |
 
-投影片依 `#deck > .slide`、Reveal、`.slide` 或頂層 section 等結構辨識。「進階設定」可貼上 HTML、選擇入口或指定頁面容器。匯入最多 200 頁，HTML 原檔最多 16 MiB，素材解壓總量最多 250 MiB，單個 ZIP 項目最多 64 MiB。新增圖片最多 20 MiB／2400 萬像素。
+投影片依 `#deck > .slide`、Reveal、`.slide` 或頂層 section 等結構辨識。「進階設定」可貼上 HTML、選擇入口或指定頁面容器。匯入最多 200 頁，HTML 解碼後的完整字串（含標記）最多 16,777,216 個 UTF-16 程式碼單元，素材解壓總量最多 250 MiB，單個 ZIP 項目最多 64 MiB。新增圖片最多 20 MiB／2400 萬像素。
 
 ## 歸藏整合
 

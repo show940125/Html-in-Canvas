@@ -20,7 +20,9 @@ export function safeHtml(html:string):string {
 }
 function resolvePath(path:string,base:string){const parts=base.split('/').slice(0,-1);for(const p of path.split('/')){if(p==='..')parts.pop();else if(p!=='.'&&p)parts.push(p);}return parts.join('/');}
 function mime(name:string){const ext=name.split('.').pop()?.toLowerCase();return ({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',avif:'image/avif',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',ogg:'audio/ogg'} as Record<string,string>)[ext||''];}
-function dataUrl(bytes:Uint8Array,type:string){let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return`data:${type};base64,${btoa(binary)}`;}
+function dataUrl(bytes:Uint8Array,type:string){const native=(bytes as Uint8Array & {toBase64?:()=>string}).toBase64;
+ if(native)return 'data:'+type+';base64,'+native.call(bytes);
+ let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return`data:${type};base64,${btoa(binary)}`;}
 export function normalizeCss(css:string,resolveUrl:(url:string)=>string){
  return css.replace(/@import\s+[^;]+;/gi,'').replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi,(_,a,b,c)=>`url("${resolveUrl((a??b??c??'').trim()).replaceAll('"','%22')}")`);
 }
@@ -30,13 +32,17 @@ export function sanitizeDeck(deck:Deck):Deck {
  return {...deck,rootAttrs:Object.fromEntries(Object.entries(deck.rootAttrs).filter(([k,v])=>/^(lang|dir|class|data-[\w-]+)$/.test(k)&&typeof v==='string')),rootStyle:normalizeCss(typeof deck.rootStyle==='string'?deck.rootStyle:'',resolver),css:normalizeCss(deck.css,resolver),bodyStyle:normalizeCss(deck.bodyStyle,resolver),slides:deck.slides.map(s=>({...s,html:safeHtml(s.html)}))};
 }
 export function importHtml(source:string,files=new Map<string,Uint8Array>(),entry='index.html',selector?:string,images?:Set<string>):Deck {
- if(source.length>16*1024*1024)throw new Error('HTML 超過 16 MiB。');
+ if(source.length>16*1024*1024)throw new Error('HTML 解碼後超過 16,777,216 個 UTF-16 程式碼單元。');
  const doc=new DOMParser().parseFromString(source,'text/html');const warnings:string[]=[];
+ const encoded=new Map<string,string>();
  const resolveUrl=(url:string,base=entry):string=>{
    if(url.startsWith('#')||/^data:(image|font|audio|video)\//i.test(url))return url;
    if(!url)return'';
    const name=resolvePath(decodeURIComponent(url.split(/[?#]/)[0]),base),bytes=files.get(name),type=mime(name);
-   if(bytes&&type)return dataUrl(bytes,type);
+   if(bytes&&type){
+    if(!encoded.has(name))encoded.set(name,dataUrl(bytes,type));
+    return encoded.get(name)!;
+   }
    warnings.push(`素材未納入：${url}`);return placeholder;
  };
  const notes=[...doc.scripts].flatMap(s=>readNotes(s.textContent||''));
@@ -63,6 +69,7 @@ export function importHtml(source:string,files=new Map<string,Uint8Array>(),entr
   el.classList.add('slide');let id=el.getAttribute('data-slide-id')||newId();if(ids.has(id))id=newId();ids.add(id);el.setAttribute('data-slide-id',id);
   const oldNote=notes.find(n=>n?.id===sourceEl.getAttribute('data-slide-id'));
   const note:Note={...emptyNote(el.querySelector('h1,h2,h3')?.textContent?.trim()||`投影片 ${i+1}`),...(oldNote&&typeof oldNote==='object'?oldNote:{})};
+  if(oldNote)note.id=id;
   note.title=String(note.title||'');note.purpose=String(note.purpose||'');note.transition=String(note.transition||'');note.talk=Array.isArray(note.talk)?note.talk.map(String):[];
   for(const media of el.querySelectorAll('img,video,audio,source')){
    for(const key of ['src','poster']){
@@ -75,7 +82,7 @@ export function importHtml(source:string,files=new Map<string,Uint8Array>(),entr
    media.removeAttribute('srcset');
   }
   for(const node of [el,...el.querySelectorAll('[style]')])if(node.hasAttribute('style'))node.setAttribute('style',normalizeCss(node.getAttribute('style')!,url=>resolveUrl(url)));
-  return{id,html:safeHtml(el.outerHTML),note,hidden:false};
+  return{id,html:el.outerHTML,note,hidden:false};
  });
  const viewport=doc.querySelector('[data-cs-size]')?.getAttribute('data-cs-size')?.split('x').map(Number);
  return sanitizeDeck({schema:1,id:newId(),title:doc.title||entry.split('/').pop()?.replace(/\.html?$/i,'')||'匯入簡報',family,width:viewport?.[0]||1280,height:viewport?.[1]||720,css,rootAttrs:Object.fromEntries([...doc.documentElement.attributes].filter(a=>/^(lang|dir|class|data-[\w-]+)$/.test(a.name)).map(a=>[a.name,a.value])),rootStyle:normalizeCss(doc.documentElement.getAttribute('style')||'',url=>resolveUrl(url)),bodyClass:doc.body.className,bodyStyle:normalizeCss(doc.body.getAttribute('style')||'',url=>resolveUrl(url)),slides,original:source,warnings:[...new Set(warnings)],updated:Date.now()});

@@ -1,5 +1,5 @@
 import {openDB} from 'idb';
-import {clone,type Deck} from './model';
+import type {Deck} from './model';
 import {sanitizeDeck} from './importer';
 import {mergeDeck,SaveConflict,type Resolution} from './mergeDeck';
 
@@ -13,7 +13,7 @@ export async function saveDeck(draft:Deck,base?:Deck,resolution?:Resolution,conf
   if(saved&&!base)throw new SaveConflict(saved,['專案']);
   if(saved&&resolution&&conflictVersion!==undefined&&conflictVersion!==saved.updated)
    throw new SaveConflict(saved,['專案在選擇期間又有修改']);
-  const result=saved&&base&&saved.updated!==base.updated?mergeDeck(base,draft,saved,resolution):clone(draft);
+  const result=saved&&base&&saved.updated!==base.updated?mergeDeck(base,draft,saved,resolution):{...draft};
   result.updated=Math.max(Date.now(),(saved?.updated??0)+1);
   await transaction.store.put(result);
   await transaction.done;

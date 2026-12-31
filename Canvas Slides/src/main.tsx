@@ -5,11 +5,11 @@ import {Icon} from './icons';
 import {AppearanceControl} from './Appearance';
 import {Dialog} from './Dialog';
 import {Inspector,colorHex,type Layer,type Selection} from './Inspector';
-import {History,clone,duplicateSlide,emptyNote,newId,type Deck} from './model';
+import {History,duplicateSlide,emptyNote,newId,type Deck} from './model';
 import {createDeck,fromLayout,layouts} from './vendor';
 import {importHtml,mergeAssets,readAssets,readFiles,safeHtml,type AssetMap} from './importer';
 import {listDecks,loadDeck,removeDeck,saveDeck,type RecentProject} from './storage';
-import {playbackStart,SaveConflict} from './mergeDeck';
+import {mergeDeck,playbackStart,SaveConflict} from './mergeDeck';
 import {useDeckDraft} from './useDeckDraft';
 import {exportPrintHtml,waitForPrint} from './printing';
 import './style.css';
@@ -83,16 +83,12 @@ async function printIn(view:Window,deck:Deck,showPreparing:()=>void){
 function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
  const history=useRef(new History());
  const project=useDeckDraft(initial,(draft,saved)=>{
-  // A presenter tab can save new notes while an older editor history remains open.
-  const nextById=new Map(saved.slides.map(item=>[item.id,item]));
-  for(const item of draft.slides){
-   const next=nextById.get(item.id);
-   if(!next||item.note.talk.join('\n')===next.note.talk.join('\n'))continue;
-   for(const snapshot of [...history.current.past,...history.current.future]){
-    const previous=snapshot.slides.find(s=>s.id===item.id);
-    if(previous&&previous.note.talk.join('\n')===item.note.talk.join('\n'))previous.note.talk=next.note.talk.slice();
-   }
-  }
+  if(draft.slides===saved.slides)return;
+  // Preserve the remote delta even when the next operation is undo.
+  const rebase=(snapshot:Deck)=>mergeDeck(draft,snapshot,saved,'saved');
+  history.current.past=history.current.past.map(rebase);
+  history.current.future=history.current.future.map(rebase);
+  if(noteBefore.current)noteBefore.current=rebase(noteBefore.current);
  }),{deck}=project;
  const [activeId,setActiveId]=useState(initial?.slides[0].id);
  const [epoch,setEpoch]=useState(0);
@@ -136,6 +132,9 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
  const toastTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const focusFirst=useRef(false);
  const activeTransition=useRef(false);
+ const nextPage=useRef<string|undefined>(undefined);
+ const [switching,setSwitching]=useState(false);
+ const [loadError,setLoadError]=useState('');
  const exportLock=useRef(false);
  const playLock=useRef(false);
  const lastStage=useRef<{id:string;slide:string;html:string;design:string}|undefined>(undefined);
@@ -153,9 +152,10 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
  useLayoutEffect(()=>{
   if(deck&&slide)lastStage.current={id:deck.id,slide:slide.id,html:slide.html,design};
  },[deck?.id,slide?.id,epoch,forceDOM]);
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const rendered=lastStage.current;
-  if(!deck||!slide||!rendered||project.held.current)return;
+  // Ignore an earlier render when the next iframe commit has already arrived.
+  if(!deck||deck!==project.current.current||!slide||!rendered||project.held.current)return;
   if(rendered.id===deck.id&&rendered.slide===slide.id&&(rendered.html!==slide.html||rendered.design!==design)){
    setStageReady(false);
    setEpoch(value=>value+1);
@@ -198,24 +198,59 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
  }
  function change(mutate:(draft:Deck)=>void){
   if(!project.current.current)return;
-  const next=clone(project.current.current);
+  const current=project.current.current;
+  const next={...current,slides:current.slides.slice(),rootAttrs:{...current.rootAttrs}};
   mutate(next);
   update(next);
  }
  async function withSlideBoundary(task:()=>void|Promise<void>){
-  if(activeTransition.current)return;
+  if(activeTransition.current||!stageReady||switching)return;
   activeTransition.current=true;
   try{await flush();await task();}
-  catch(error){notify(errorText(error));}
-  finally{activeTransition.current=false;}
+  catch(error){nextPage.current=undefined;setSwitching(false);notify(errorText(error));}
+  finally{
+   activeTransition.current=false;
+   finishNavigation(true);
+  }
  }
  function setSlide(id:string){
-  if(id!==slide?.id){
+  if(id!==slide?.id||loadError){
+   if(id===slide?.id)setEpoch(n=>n+1);
+   setLoadError('');
    setSelection([]);setStageReady(false);setActiveId(id);
   }
   if(compact&&side)closeDrawer();
  }
- function switchSlide(id:string){return withSlideBoundary(()=>setSlide(id));}
+ function finishNavigation(afterMutation=false){
+  const id=nextPage.current;
+  if(id===undefined)return;
+  nextPage.current=undefined;
+  setSwitching(false);
+  if(!project.current.current?.slides.some(item=>item.id===id)){
+   notify('目標投影片已不存在。');return;
+  }
+  if(afterMutation&&id===slide?.id){
+   setActiveId(id);setStageReady(false);setEpoch(n=>n+1);
+  }else setSlide(id);
+ }
+ async function switchSlide(id:string){
+  nextPage.current=id;
+  setMenu(undefined);
+  setLoadError('');
+  setSwitching(true);
+  if(activeTransition.current)return;
+  activeTransition.current=true;
+  try{
+   // The previous stage sends its final edit before acknowledging flush.
+   // A later click replaces only the pending destination.
+   await flush();
+   finishNavigation();
+  }catch(error){
+   nextPage.current=undefined;
+   setSwitching(false);
+   notify(errorText(error));
+  }finally{activeTransition.current=false;}
+ }
  function navigateHistory(redo=false){
   return withSlideBoundary(()=>{
    const current=project.current.current;
@@ -230,7 +265,9 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   });
  }
  function onEvent(type:string,payload:any){
-  if(type==='mounted'&&payload.deckId===project.current.current?.id){
+  if(type==='load-error'){setLoadError(String(payload));setStageReady(false);return;}
+  if(type==='mounted'&&payload.deckId===project.current.current?.id&&payload.slideId===slide?.id){
+   setLoadError('');
    setNative(payload.native);setStageReady(true);setSelection([]);project.hold(false);
   }
   if(type==='dirty')project.hold(payload);
@@ -239,12 +276,14 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
    if(payload.pageBackground)setBackground(colorHex(payload.pageBackground));
   }
   if(type==='commit'&&payload.deckId===project.current.current?.id){
-   const next=clone(project.current.current!);
-   const changed=next.slides.find(s=>s.id===payload.slideId);
+   const current=project.current.current!;
+   const position=current.slides.findIndex(s=>s.id===payload.slideId);
+   const changed=current.slides[position];
    if(changed){
     const html=safeHtml(payload.html);
     if(changed.html!==html){
-     changed.html=html;
+     const next={...current,slides:current.slides.slice()};
+     next.slides[position]={...changed,html};
      if(lastStage.current?.slide===changed.id)lastStage.current.html=html;
      update(next);
     }
@@ -275,6 +314,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   return()=>removeEventListener('keydown',keyboard);
  });
  function showProject(next:Deck,saved=false){
+  nextPage.current=undefined;setSwitching(false);setLoadError('');
   history.current=new History();noteBefore.current=undefined;project.hold(false);
   setStageReady(false);setSelection([]);setPreviews({});setLayers([]);setZoom(undefined);setNative(undefined);
   setFocusMode(false);setSide(compact?'slides':undefined);setTab('properties');setNotesOpen(false);
@@ -350,7 +390,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   finally{importLock.current=false;setImportBusy(false);}
  }
  async function perform(command:string,payload?:unknown){
-  try{if(stageReady)await stage.current?.command(command,payload);}
+  try{if(canEdit)await stage.current?.command(command,payload);}
   catch(error){notify(errorText(error));}
  }
  function addLayout(layoutId?:string){
@@ -375,7 +415,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   });
  }
  function slideAction(action:'copy'|'delete'|'hide'|'up'|'down'){
-  if(!slide||!deck)return;
+  if(!slide||!deck||!canEdit)return;
   setMenu(undefined);
   if(action==='up'||action==='down'){
    const target=deck.slides[index+(action==='up'?-1:1)];if(target)moveSlide(slide.id,target.id);
@@ -383,7 +423,9 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   }
   void withSlideBoundary(()=>{
    const current=project.current.current!;
-   if(action==='hide'){change(next=>{next.slides[index].hidden=!next.slides[index].hidden;});return;}
+   const index=current.slides.findIndex(item=>item.id===slide.id);
+   if(index<0)return;
+   if(action==='hide'){change(next=>{next.slides[index]={...next.slides[index],hidden:!next.slides[index].hidden};});return;}
    if(action==='copy'&&current.slides.length<200){
     const copy=duplicateSlide(current.slides[index]);change(next=>next.slides.splice(index+1,0,copy));setSlide(copy.id);
    }
@@ -393,7 +435,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   });
  }
  async function play(first=false){
-  if(!deck||!visible||playLock.current)return;
+  if(!canEdit||!deck||!visible||playLock.current)return;
   playLock.current=true;setMenu(undefined);
   let view:Window|undefined;
   try{
@@ -440,7 +482,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   }finally{exportLock.current=false;}
  }
  function pickImage(objectId?:string){
-  if(!deck||!slide)return;
+  if(!canEdit||!deck||!slide)return;
   imageIntent.current={deckId:deck.id,slideId:slide.id,objectId};
   image.current?.click();
  }
@@ -455,7 +497,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
    const url=await new Promise<string>((resolve,reject)=>{
     const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('無法讀取圖片。'));reader.readAsDataURL(file);
    });
-   if(project.current.current?.id!==intent.deckId||lastStage.current?.slide!==intent.slideId)throw new Error('已切換投影片，請在要放置圖片的那一頁重新選擇。');
+   if(activeTransition.current||project.current.current?.id!==intent.deckId||lastStage.current?.slide!==intent.slideId)throw new Error('已切換投影片，請在要放置圖片的那一頁重新選擇。');
    if(intent.objectId)await stage.current?.command('replace-image',{id:intent.objectId,src:url});
    else await perform('insert',{kind:'image',src:url});
   }catch(error){notify(errorText(error));}
@@ -463,10 +505,11 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
  function updateNote(field:string,value:string){
   const current=project.current.current;
   if(!current)return;
-  if(!noteBefore.current)noteBefore.current=clone(current);
-  const next=clone(current);
-  const note=next.slides.find(s=>s.id===slide?.id)?.note;
-  if(!note)return;
+  if(!canEdit||!slide||current.slides[index]?.id!==slide.id)return;
+  noteBefore.current??=current;
+  const next={...current,slides:current.slides.slice()};
+  const item=current.slides[index],note={...item.note};
+  next.slides[index]={...item,note};
   note[field]=field==='talk'?value.split('\n'):field==='minutes'?(value?Math.max(0,Number(value)):undefined):value;
   update(next,false);
  }
@@ -518,7 +561,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
   finally{importLock.current=false;setImportBusy(false);}
  }
  const compactSide=compact||focusMode;
- const canEdit=!!deck&&stageReady;
+ const canEdit=!!deck&&stageReady&&!switching;
  return <div className={'app slides-workbench graphite'+(focusMode?' is-focused':'')} onClick={event=>{
   if(menu&&!(event.target as Element).closest('.action-menu'))setMenu(undefined);
  }}>
@@ -588,7 +631,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
        {compactSide&&<button type="button" ref={slidesToggle} className="toggle-panel" aria-label="投影片欄" aria-expanded={side==='slides'} aria-controls="slide-rail" onClick={event=>toggleDrawer('slides',event.currentTarget)}><Icon name="layers"/></button>}
        <strong title={note?.title}>{note?.title||'未命名投影片'}</strong><small>第 {index+1} 頁／共 {deck.slides.length} 頁{slide?.hidden?' · 已隱藏':''}</small></span>
       <div className="canvas-actions">
-       <div className="action-menu"><Button aria-expanded={menu==='slide'} onClick={()=>toggleMenu('slide')}>投影片動作 ▾</Button>
+       <div className="action-menu"><Button disabled={!canEdit} aria-expanded={menu==='slide'} onClick={()=>toggleMenu('slide')}>投影片動作 ▾</Button>
        {menu==='slide'&&<div className="menu-panel">
         <button disabled={deck.slides.length>=200} onClick={()=>slideAction('copy')}>複製投影片</button>
         <button onClick={()=>slideAction('hide')}>{slide?.hidden?'恢復顯示':'播放及輸出時隱藏'}</button>
@@ -601,7 +644,8 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
        <Button className="toggle-panel" icon="focus" aria-label={focusMode?'恢復面板':'專注畫布'} title={focusMode?'恢復面板':'專注畫布'} aria-pressed={focusMode} onClick={()=>{setSide(undefined);setFocusMode(!focusMode);}}/>
       </div>
      </div>
-     <div className="work-area" inert={compactSide&&!!side}>
+     {loadError&&<InlineStatus error>{loadError}<button onClick={()=>{setLoadError('');setEpoch(value=>value+1);}}>重試載入</button></InlineStatus>}
+     <div className="work-area" aria-busy={!canEdit} inert={(compactSide&&!!side)||!canEdit}>
      <Stage ref={stage} deck={deck} index={index} epoch={epoch} zoom={zoom} forceDOM={forceDOM} onEvent={onEvent} onScale={setScale}/>
      <div className="dock-zone">
       <ToolDock>
@@ -631,7 +675,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
       <button className="notes-toggle" aria-expanded={notesOpen} aria-controls="slide-notes" onClick={()=>setNotesOpen(!notesOpen)}>
        <Icon name="notes" size={16}/><span>講者備註</span><small>{note?.talk.some(Boolean)?'本頁已有提詞':'加入講述重點與轉場'}</small><Icon name="chevron" size={14}/>
       </button>
-      {notesOpen&&note&&<div className="notes-fields" id="slide-notes" key={slide!.id}>
+      {notesOpen&&note&&<div className="notes-fields" inert={!canEdit} id="slide-notes" key={slide!.id}>
        <label>頁面標題<input value={note.title} onChange={event=>updateNote('title',event.target.value)} onBlur={finishNote}/></label>
        <label>本頁目的<input value={note.purpose} onChange={event=>updateNote('purpose',event.target.value)} onBlur={finishNote}/></label>
        <label className="wide">講者提詞（每行一點）<textarea aria-label="講者提詞" value={note.talk.join('\n')} onChange={event=>updateNote('talk',event.target.value)} onBlur={finishNote}/></label>
@@ -641,7 +685,7 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
      </div>
      </div>
     </section>
-    <aside className="inspector" id="slide-inspector" aria-label="屬性與圖層" hidden={compactSide&&side!=='inspector'}>
+    <aside className="inspector" inert={!canEdit} id="slide-inspector" aria-label="屬性與圖層" hidden={compactSide&&side!=='inspector'}>
      {compactSide&&<div className="drawer-heading"><strong>屬性與圖層</strong><Button className="drawer-close" icon="close" aria-label="關閉屬性與圖層" onClick={closeDrawer}/></div>}
      <Inspector deck={deck} layers={layers} selection={selection} tab={tab} setTab={setTab} background={background}
       resize={(width,height)=>void withSlideBoundary(()=>change(next=>{next.width=width;next.height=height;}))}
@@ -651,8 +695,11 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
    </main>
    <footer className="statusbar">
     <div><Button className="status-help" aria-label="操作說明" icon="help" onClick={()=>openDialog('help')}/>
-     <span className={'mode-dot '+(native?'native':'')}/>{native===undefined?'舞台載入中':native?'原生畫布':'HTML 相容模式'}
-     <button onClick={()=>void withSlideBoundary(()=>{setStageReady(false);setForceDOM(value=>!value);})}>{forceDOM?'切回原生':'使用 HTML'}</button>
+     <span className={'mode-dot '+(native?'native':'')}/>{loadError?'舞台載入失敗':!canEdit?'舞台載入中':native?'原生畫布':'HTML 相容模式'}
+     <button disabled={!canEdit&&!loadError} onClick={()=>{
+      if(loadError){setLoadError('');setForceDOM(value=>!value);return;}
+      void withSlideBoundary(()=>{setStageReady(false);setForceDOM(value=>!value);});
+     }}>{forceDOM?'切回原生':'使用 HTML'}</button>
      {deck.warnings.length>0&&<button className="warning" onClick={()=>openDialog('help')}>{deck.warnings.length} 項匯入提示</button>}
     </div>
     <div>
@@ -746,10 +793,10 @@ function App({initial,recents}:{initial?:Deck;recents:RecentProject[]}){
     </div>}
    </>}
    {dialog==='overview'&&deck&&<div className="overview-grid">
-    {deck.slides.map((item,i)=><button key={item.id} aria-current={i===index?'page':undefined} onClick={()=>void withSlideBoundary(()=>{
-     setSlide(item.id);setDialog(undefined);
+    {deck.slides.map((item,i)=><button key={item.id} aria-current={i===index?'page':undefined} onClick={()=>{
+     void switchSlide(item.id);setDialog(undefined);
      requestAnimationFrame(()=>document.querySelector<HTMLElement>('.canvas-heading .action-menu>button')?.focus());
-    })}>
+    }}>
      {thumb(item)?<img src={thumb(item)} alt=""/>:<div className="overview-placeholder">{item.note.title}</div>}
      <span>{i+1}　{item.note.title||'未命名投影片'}{item.hidden?' · 已隱藏':''}</span>
     </button>)}

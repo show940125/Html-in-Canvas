@@ -133,7 +133,7 @@ function Viewer(){
       if(type==='mounted')setReady(true);
       if(type==='play-state')setAt(payload.index);
       if(type==='presenter-toggle')setPresenter(value=>!value);
-      if(type==='error'||type==='failure')setError(payload);
+      if(type==='error'||type==='failure'||type==='load-error')setError(payload);
      }}/>
      {screen!=='normal'&&<button className="screen-cover" style={{background:screen}} onClick={()=>setScreen('normal')} aria-label="恢復播放畫面"/>}
     </div>

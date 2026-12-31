@@ -64,7 +64,9 @@ export function mergeDeck(base:Deck,mine:Deck,saved:Deck,resolution?:Resolution)
  };
  if(!deck.slides.length||deck.slides.length>200){
   if(!resolution)throw new SaveConflict(saved,['投影片數量']);
-  deck.slides=resolution==='mine'?mineSlides:savedSlides;
+  // A capacity conflict decides membership, not unrelated edits to retained pages.
+  const chosen=resolution==='mine'?mineSlides:savedSlides;
+  deck.slides=chosen.map(slide=>combined.get(slide.id)??slide);
  }
  if(conflicts.length&&!resolution)throw new SaveConflict(saved,[...new Set(conflicts)]);
  return clone(deck);
