@@ -83,7 +83,7 @@ try:
    check('cross-topic tag filtering shows two cards',page.locator('.clip-card:visible').count()==2)
    page.get_by_role('button',name='清除篩選 ×',exact=True).click()
    # Create and edit a directional relation through the accessible form.
-   page.get_by_role('button',name='建立關係',exact=True).click();modal=page.get_by_role('dialog');modal.get_by_label('關係類型').select_option('質疑');modal.get_by_role('textbox',name='關係說明').fill('假設不同');modal.get_by_role('button',name='建立 ↗',exact=True).click();saved(page)
+   page.get_by_role('button',name='更多操作',exact=True).click();page.get_by_role('menuitem',name='建立關係').click();modal=page.get_by_role('dialog');modal.get_by_label('關係類型').select_option('質疑');modal.get_by_role('textbox',name='關係說明').fill('假設不同');modal.get_by_role('button',name='建立 ↗',exact=True).click();saved(page)
    check('directional relationship renders',page.locator('.relation').count()==1 and project_data(page)['relations'][0]['kind']=='質疑')
    relation=project_data(page)['relations'][0]
    page.get_by_role('button',name='復原操作',exact=True).click();saved(page)

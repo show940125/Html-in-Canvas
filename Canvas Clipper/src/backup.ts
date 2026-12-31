@@ -16,7 +16,7 @@ export async function makeBackup(projects:Project[]):Promise<Blob>{
   const zipped=zipSync(entries);if(zipped.length>MAX_BACKUP)throw new Error('備份總量超過 250 MB，請分開備份。');
   return new Blob([zipped.slice().buffer],{type:'application/zip'});
 }
-export async function restoreBackup(file:Blob):Promise<Project[]>{
+export async function restoreBackup(file:Blob,onMissingAnchor?:()=>void):Promise<Project[]>{
   if(file.size>MAX_BACKUP)throw new Error('備份檔超過 250 MB，請使用分開的專案備份。');
   const bytes=new Uint8Array(await file.arrayBuffer());
   let raw:unknown,files:Record<string,Uint8Array>={};
@@ -29,7 +29,17 @@ export async function restoreBackup(file:Blob):Promise<Project[]>{
   const doc=raw as {format:string;version:number;projects?:unknown[];assets?:Omit<Asset,'blob'>[]};
   let projects:Project[];
   if(doc.format==='canvas-clipper')projects=[importProject(JSON.stringify(raw))];
-  else if(doc.format==='canvas-clipper-workspace'&&[1,2,3].includes(doc.version)&&Array.isArray(doc.projects)&&doc.projects.length<=1000)projects=doc.projects.map(p=>validateProject(p));
+  else if(doc.format==='canvas-clipper-workspace'&&[1,2,3].includes(doc.version)&&Array.isArray(doc.projects)&&doc.projects.length<=1000)projects=doc.projects.map(rawProject=>{
+    const p=rawProject as Partial<Project>;
+    const id=p?.readingProgress?.cardId;
+    // Older workspaces may retain a bookmark for an undone card.
+    if(typeof id==='string'&&id&&Array.isArray(p.cards)&&!p.cards.some(c=>c?.id===id)){
+      const restored=validateProject({...p,readingProgress:undefined});
+      onMissingAnchor?.();
+      return restored;
+    }
+    return validateProject(p);
+  });
   else throw new Error('這不是支援的備份版本。');
   const assets:Asset[]=[];
   if(doc.version>=2&&doc.format==='canvas-clipper-workspace'){

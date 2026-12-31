@@ -1,0 +1,79 @@
+.app-v3 {
+ --ui-surface:var(--paper); --ui-line:var(--line); --ui-ink:var(--ink); --ui-muted:var(--muted);
+ --ui-accent:var(--pine); --ui-on-accent:var(--paper); --panel-time:var(--motion-panel);
+}
+.app-v3[data-motion=off] {--motion-fast:0ms;--motion-panel:0ms;}
+.app-v3 .topbar,.app-v3[data-top=closed] .topbar {height:55px;min-height:55px;border-bottom-color:var(--ui-line);}
+.app-v3 .breadcrumb {gap:8px;}
+.app-v3 .breadcrumb>span {font-size:11px;color:var(--ui-muted);}
+.app-v3 .project-title {font-weight:700;font-size:16px;}
+.app-v3 .viewbar {height:61px;min-height:61px;gap:12px;}
+.app-v3 .clipper-view-label {display:flex;gap:3px;flex-direction:column;padding-right:13px;border-right:1px solid var(--line);}
+.app-v3 .clipper-view-label strong {color:var(--ink);font-size:19px;letter-spacing:-.045em;line-height:1.15;}
+.app-v3 .clipper-view-label small {color:var(--muted);white-space:nowrap;font-size:10px;}
+.app-v3 .viewbar .heading-actions {margin-left:auto;}
+/* The compact view keeps both commands in the menus. */
+@media (max-width:1279px) {
+ .app-v3 .heading-actions .quick-action,.app-v3 .selection-actions .quick-action {display:none;}
+}
+.app-v3 .viewbar .motion-menu-trigger {min-height:36px;}
+.app-v3 .viewbar .motion-menu-primary:is(:hover,:focus-visible,[aria-expanded=true]) {
+ background:var(--accent); color:var(--accent-ink);
+}
+/* Closed accordion rows must still clip while collapsing. Only let an open
+   menu escape its row, above the canvas and selection controls. */
+.app-v3[data-top=open] .workspace-fold:has(.motion-menu-list) {
+ position:relative; z-index:35;
+}
+.app-v3[data-top=open] .workspace-tools:has(.motion-menu-list) {overflow:visible;}
+.app-v3 .motion-menu-list {max-height:calc(100dvh - 150px);overflow:auto;}
+.app-v3 .sidebar {border-right-color:var(--ui-line);}
+.app-v3 .sidebar-section-title {font-size:12px;color:var(--pine);font-weight:700;}
+.app-v3 .sidebar .search-launch {background:color-mix(in srgb,var(--paper) 87%,var(--accent));border-radius:8px;}
+.app-v3 .board-surface {background-color:var(--canvas-bg);background-image:radial-gradient(color-mix(in srgb,var(--pine) 22%,transparent) .7px,transparent 1px);background-size:18px 18px;}
+.app-v3 .board-bottom {background:var(--paper);}
+.app-v3 .selection-actions {overflow:visible;right:auto;border-radius:12px;flex-wrap:wrap;}
+.app-v3 .selection-actions>div {display:flex;flex-wrap:wrap;min-width:0;}
+.app-v3 .selection-actions>span {padding:2px 6px;border:0;border-radius:5px;background:color-mix(in srgb,var(--paper) 85%,var(--accent));color:var(--pine);font-weight:650;order:-1;}
+.app-v3 .selection-actions div>button:first-child:not(:disabled) {color:var(--pine);font-weight:700;}
+.app-v3 .selection-actions .motion-menu-list {inset-inline-start:0;inset-inline-end:auto;}
+.app-v3 .selection-actions .motion-menu-list>button {display:grid;justify-content:stretch;}
+.app-v3 .left-rail>.motion-hint {left:100%;bottom:0;transform:translate(5px,0);}
+.app-v3 .editor-header,.app-v3 .editor-tabs {background:var(--paper);}
+.app-v3 .editor-body>.motion-details {margin:8px 0 10px;}
+.app-v3 :is(.app-dialog,.reader-dialog,.book-dialog) {border:1px solid var(--ui-line);border-radius:16px;}
+.app-v3 .app-dialog[open] {animation:motion-dialog-appear var(--motion-fast) var(--motion-ease) both;}
+.app-v3 .app-dialog .modal {padding:26px;}
+.app-v3 .app-dialog .modal h2 {font-size:23px;line-height:1.35;letter-spacing:-.035em;color:var(--ink);}
+.app-v3 .modal input:not([type=file]):focus,.app-v3 .modal textarea:focus {box-shadow:0 0 0 3px color-mix(in srgb,var(--paper) 72%,var(--accent));}
+.app-v3 .modal .motion-details {padding-block:2px;}
+.app-v3 .reader-top,.app-v3 .book-top {background:var(--paper);border-color:var(--line);}
+.app-v3 .reader-bottom {gap:8px;min-height:48px;}
+.app-v3 .clipper-copy-actions {display:flex;gap:5px;flex-wrap:wrap;justify-content:end;}
+.app-v3 .clipper-copy-actions button {border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:11px;padding:6px 8px;}
+.app-v3 .appearance-dialog label:has(input[role=switch]) {position:relative;display:flex;gap:8px;align-items:center;}
+.app-v3 .appearance-dialog input[role=switch] {appearance:none;width:29px;height:17px;margin:0;display:inline-block;position:relative;border-radius:20px;border:1px solid var(--line);background:var(--surface);}
+.app-v3 .appearance-dialog input[role=switch]::after {content:"";width:9px;height:9px;background:var(--muted);position:absolute;top:3px;left:3px;border-radius:50%;transition:transform var(--motion-fast) var(--motion-ease);}
+.app-v3 .appearance-dialog input[role=switch]:checked {background:var(--pine);}
+.app-v3 .appearance-dialog input[role=switch]:checked::after {transform:translateX(12px);background:var(--paper);}
+.popup {background:linear-gradient(155deg,#f8f8ee,#e9eee4);color:#244436;}
+.popup .brand {border-bottom:1px solid #c8d5c6;padding-bottom:13px;}
+.popup h1 {font-size:25px;letter-spacing:-.04em;margin-block:16px 6px;}
+.popup .popup-destination {border:1px solid #c6d6c7;background:#f9fbf5;border-radius:10px;padding:11px;}
+.popup .popup-success {border:1px solid #c6d6c7;background:#f9fbf5;border-radius:10px;padding:9px;}
+@media(max-width:900px) {
+ .app-v3 .clipper-view-label {display:none;}
+ .app-v3 .viewbar {height:48px;min-height:48px;}
+ .app-v3 .topbar,.app-v3[data-top=closed] .topbar {height:52px;min-height:52px;}
+ .app-v3 .viewbar .motion-menu-trigger {min-height:32px;padding-inline:6px;font-size:11px;gap:4px;}
+ .app-v3 .viewbar .motion-menu-trigger .motion-plus {width:15px;height:15px;font-size:13px;}
+}
+@media(max-width:480px) {
+ .app-v3 .viewbar{gap:4px;}
+ .app-v3 .app-dialog .modal {padding:18px;}
+ .app-v3 .reader-bottom>span:last-child {display:none;}
+ .app-v3 .reader-bottom>span:first-child {font-size:10px;}
+}
+@media print {
+ .app-v3 .selection-actions,.motion-hint {display:none!important;}
+}

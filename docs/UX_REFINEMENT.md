@@ -1,6 +1,6 @@
 # Canvas Clipper：閱讀工作台 UX 調整
 
-發行版本 **0.6.0**。[下載與發行說明](https://github.com/show940125/Html-in-Canvas/releases/tag/canvas-clipper-v0.6.0)。
+本頁保留 **0.6.0** 的設計紀錄。[新版 0.7.0 的操作、驗收和回退說明](../Canvas%20Clipper/ACCEPTANCE-0.7.md) · [下載與發行說明](https://github.com/show940125/Html-in-Canvas/releases/tag/canvas-clipper-v0.6.0)。
 
 ## 第二輪 UX 調整
 

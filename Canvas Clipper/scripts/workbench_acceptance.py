@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright
 from browser_support import chrome_launch_options,software_args
 import json,traceback
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'output/v05';OUT.mkdir(parents=True,exist_ok=True);checks=[]
+VERSION=json.loads((ROOT/'dist/manifest.json').read_text(encoding='utf-8'))['version']
 class Quiet(SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
 def check(name,value,detail=None):
@@ -28,10 +29,11 @@ try:
      page.goto(f'http://127.0.0.1:{s.server_port}');page.wait_for_load_state('networkidle');page.get_by_role('button',name='試用範例專案 ↗',exact=True).click();page.locator('.clip-card').first.wait_for();settle(page)
      if page.get_by_role('button',name='關閉提示').count():page.get_by_role('button',name='關閉提示').click()
      check(mode+' renderer preserved',page.locator('.board-surface').get_attribute('data-mode')==mode)
+     check(mode+' workbench version matches packaged manifest',page.get_by_text(f'互動式閱讀桌 · {VERSION}',exact=True).is_visible(),VERSION)
      check(mode+' compact material workspace',page.locator('.board-surface').bounding_box()['y']<=140)
      check(mode+' output-order meaning visible','與畫布位置分別保存' in page.locator('.sidebar-hint').inner_text())
      page.screenshot(path=str(OUT/(mode+'-desktop.png')))
-     page.get_by_role('button',name='新增卡片',exact=True).click();d=page.get_by_role('dialog');check(mode+' form has accessible name',bool(d.get_attribute('aria-labelledby')))
+     page.get_by_role('button',name='新增材料',exact=True).click();page.get_by_role('menuitem',name='新增筆記').click();d=page.get_by_role('dialog');check(mode+' form has accessible name',bool(d.get_attribute('aria-labelledby')))
      page.get_by_label('新卡片內容',exact=True).fill('保留這份合成輸入');page.get_by_label('新卡片來源網址',exact=True).fill('javascript:alert(1)');page.get_by_role('button',name='加入卡片板',exact=False).click();d.get_by_role('alert').wait_for();check(mode+' error visible inside modal','HTTP' in d.get_by_role('alert').inner_text());check(mode+' invalid input retained',page.get_by_label('新卡片內容',exact=True).input_value()=='保留這份合成輸入');page.keyboard.press('Escape')
      page.keyboard.press('Control+k');d=page.get_by_role('dialog',name='找一份材料');d.wait_for();d.get_by_role('combobox').fill('比較材料');check(mode+' Chinese search finds real material',d.get_by_role('option').count()>0);page.keyboard.press('Enter');page.locator('.material-search').wait_for(state='hidden');settle(page)
      chosen=data(page);title=page.locator('.clip-card.selected h2').last.inner_text();check(mode+' search selects requested card','比較材料' in title)

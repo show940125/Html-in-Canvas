@@ -1,4 +1,4 @@
-import { Fragment,useEffect,useLayoutEffect,useRef,useState,type PointerEvent as PEvent } from 'react';
+import { Fragment,memo,useEffect,useLayoutEffect,useRef,useState,type PointerEvent as PEvent } from 'react';
 import { prepareCanvas,supportsCanvas,syncGeometry,type DrawableCanvas,type DrawableContext } from '../../shared/html-in-canvas/canvas';
 import { sourceLabel,walkImages,type Clip,type Group,type Project } from './model';
 import { useAssetUrl } from './assets';
@@ -25,7 +25,7 @@ interface Props{
   project:Project;selectedIds:string[];activeTags:string[];forceDOM:boolean;
   onSelect:(id:string,multi?:boolean)=>void;onOpen:(id:string)=>void;
   onCard:(id:string,fields:Partial<Clip>)=>void;onView:(view:Project['view'])=>void;
-  onMove:(cards:Position[],groups:Position[],assignments:{id:string;groupId?:string}[])=>void;
+  onMove:(id:string,dx:number,dy:number)=>void;
   onGroup:(id:string,fields:Partial<Group>)=>void;onLink:(from:string,to:string)=>void;
   onRelationSelect:(id:string)=>void;onMode:(mode:string)=>void;
   locateRequest?:{ids:string[];nonce:number};onRequestRelation?:(id:string)=>void;
@@ -46,7 +46,7 @@ export function Board(props:Props){
   const native=supportsCanvas()&&!forceDOM&&!failed;
   const drag=useRef<Drag|undefined>(undefined),viewRef=useRef(view);viewRef.current=view;
   const layoutTarget=motion.preview?applyDrop(project,motion.preview):project;
-  const targetScene={...layoutTarget,cards:layoutTarget.cards.map(c=>({...c,...motion.cards.find(p=>p.id===c.id)})),groups:layoutTarget.groups.map(g=>({...g,...motion.groups.find(p=>p.id===g.id)}))};
+  const targetScene=!motion.cards.length&&!motion.groups.length?layoutTarget:{...layoutTarget,cards:layoutTarget.cards.map(c=>({...c,...motion.cards.find(p=>p.id===c.id)})),groups:layoutTarget.groups.map(g=>({...g,...motion.groups.find(p=>p.id===g.id)}))};
   const direct=drag.current?drag.current.kind==='group'?[...drag.current.cards.map(c=>'c:'+c.id),...drag.current.groups.map(g=>'g:'+g.id)]:drag.current.kind==='resize'||drag.current.kind==='cards'?drag.current.cards.map(c=>'c:'+c.id):[]:[];
   const{scene:sceneProject,moving:layoutMoving}=useSceneMotion(targetScene,direct,motionEnabled&&!reduced);
   const order=sceneOrder(sceneProject,front,selectedIds),layers=new Map(order.map((id,i)=>[id,i+1]));
@@ -81,13 +81,19 @@ export function Board(props:Props){
         const eligible=new Set(visible.map(c=>c.id));
         const groups=s.project.groups.filter(g=>!s.activeTags.length||s.project.cards.some(c=>c.groupId===g.id&&c.tagIds.some(t=>s.activeTags.includes(t))));
         groups.forEach(g=>{eligible.add(g.id);eligible.add(g.id+'-header');});
-        for(const el of cv.querySelectorAll<HTMLElement>('[data-scene-id]'))if(!eligible.has(el.dataset.sceneId!))cv.clearElementGeometry(el);
+        const elements=new Map<string,HTMLElement>();
+        for(const el of cv.querySelectorAll<HTMLElement>('[data-scene-id]')){
+          const id=el.dataset.sceneId!;
+          if(eligible.has(id))elements.set(id,el);
+          else cv.clearElementGeometry(el);
+        }
+        const viewportWidth=cv.clientWidth,viewportHeight=cv.clientHeight;
         const nodes=new Map<string,{item:Clip|Group;kind:'groups'|'cards';header:boolean}>([...groups.map(g=>[g.id,{item:g,kind:'groups' as const,header:false}] as const),...visible.map(c=>[c.id,{item:c,kind:'cards' as const,header:false}] as const),...groups.map(g=>[g.id+'-header',{item:g,kind:'groups' as const,header:true}] as const)]);const ordered=s.order.flatMap(id=>{const node=nodes.get(id);return node?[node]:[];});
         for(const{item,kind,header}of ordered){
-          const el=cv.querySelector<HTMLElement>(`[data-scene-id="${item.id}${header?'-header':''}"]`);if(!el)continue;
+          const el=elements.get(header?item.id+"-header":item.id);if(!el)continue;
           const p={x:item.x,y:item.y+(header?((item as Group).frame==='folder'&&!(item as Group).collapsed?22:6):0)};
           const w=kind==='cards'?(item as Clip).width||CARD_W:(item as Group).width,h=kind==='cards'?(item as Clip).height||CARD_H:(item as Group).height;
-          if((p.x+w)*v.zoom+v.x<0||p.x*v.zoom+v.x>cv.clientWidth||(p.y+h)*v.zoom+v.y<0||p.y*v.zoom+v.y>cv.clientHeight){cv.clearElementGeometry(el);continue;}
+          if((p.x+w)*v.zoom+v.x<0||p.x*v.zoom+v.x>viewportWidth||(p.y+h)*v.zoom+v.y<0||p.y*v.zoom+v.y>viewportHeight){cv.clearElementGeometry(el);continue;}
           if(!arrivals.current.has(item.id))arrivals.current.set(item.id,performance.now()+220);
           const progress=Math.min(1,1-((arrivals.current.get(item.id)||0)-performance.now())/220);
           const reduced=!s.motionEnabled||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -141,12 +147,7 @@ export function Board(props:Props){
       else if(d.kind==='link'){if(Math.abs(dx)+Math.abs(dy)<4)onRequestRelation?.(d.from!);else{const w=world(e);const target=[...filtered].sort((a,b)=>(layers.get(b.id)||0)-(layers.get(a.id)||0)).find(c=>{const p=pos(c,'cards');return c.id!==d.from&&w.x>=p.x&&w.x<=p.x+(c.width||CARD_W)&&w.y>=p.y&&w.y<=p.y+(c.height||CARD_H);});if(target)onLink(d.from!,target.id);}}
       else if((d.kind==='cards'||d.kind==='resize')&&d.preview){onDrop(d.preview);}
       else if(d.kind==='resize'&&Math.abs(dx)+Math.abs(dy)<4)openResize(d.sourceId!);
-      else if(d.kind==='group'&&Math.abs(dx)+Math.abs(dy)>2){
-        const cards=d.cards.map(p=>({...p,x:p.x+dx,y:p.y+dy}));
-        const groups=d.groups.map(p=>({...p,x:p.x+dx,y:p.y+dy}));
-        const assignments: {id:string;groupId?:string}[]=[];
-        onMove(cards,groups,assignments);
-      }
+      else if(d.kind==='group'&&d.sourceId&&Math.abs(dx)+Math.abs(dy)>2)onMove(d.sourceId,dx,dy);
     }else if(d.kind==='pan')setView(d.view);
     setMotion({cards:[],groups:[]});
   }
@@ -175,16 +176,18 @@ export function Board(props:Props){
     return <Fragment key={g.id}><section data-scene-id={g.id} data-group-id={g.id} drawable={native?'':undefined} className={'group-frame '+(g.collapsed?'collapsed':'')} style={{...sceneStyle(p),width:g.width,height:g.height,zIndex:layers.get(g.id),clipPath:`path('${framePath(g.frame||'rounded',g.width,g.height)}')`}} onPointerDown={e=>{if(!(e.target as Element).closest('button'))begin(e,'group',g.id);}}><GroupGlass shape={g.frame} width={g.width} height={g.height} color={g.color}/>{!g.collapsed&&!members.length&&<p className="group-drop-hint">把材料拖進這個主題框</p>}</section>
       <header data-scene-id={g.id+'-header'} drawable={native?'':undefined} className="group-handle group-topbar" style={{...sceneStyle({x:p.x,y:p.y+(g.frame==='folder'&&!g.collapsed?22:6)}),width:g.width,zIndex:layers.get(g.id+'-header'),paddingLeft:Math.max(20,frameInsets(g.frame||'rounded').left),paddingRight:Math.max(20,frameInsets(g.frame||'rounded').right)}} onPointerDown={e=>begin(e,'group',g.id)} onPointerDownCapture={()=>lift(g.id)}><button className="group-focus" aria-label={`聚焦主題 ${g.title}`} onPointerDown={e=>e.stopPropagation()} onClick={()=>onFocusGroup?.(focusGroupId===g.id?undefined:g.id)}>◎</button><span className="group-title">{g.title}</span><small>{members.filter(matches).length}/{members.length}{g.collapsed&&internal?` · ${internal} 條內部關係`:''}</small><button aria-label={`輸出主題圖片 ${g.title}`} onPointerDown={e=>e.stopPropagation()} onClick={()=>onExportGroup?.(g.id)}>▧</button><button aria-label={`編輯主題 ${g.title}`} onPointerDown={e=>e.stopPropagation()} onClick={()=>onGroup(g.id,{})} title="主題設定">⚙</button><button aria-label={`${g.collapsed?'展開':'收合'}主題 ${g.title}`} onPointerDown={e=>e.stopPropagation()} onClick={()=>onGroup(g.id,{collapsed:!g.collapsed})}>{g.collapsed?'＋':'−'}</button></header></Fragment>;
   });
-  const cards=sceneProject.cards.map((card,index)=>{
-    const p=pos(card,'cards'),visible=visibleCard(card),look=cardAppearance(card,sceneProject.groups),insets=frameInsets(look.frame),inactive=!!((focusGroupId&&card.groupId!==focusGroupId)||(traceIds.length&&!traceIds.includes(card.id))),image=walkImages(card.editedDoc).length>0;
-    return <article key={card.id} data-scene-id={card.id} data-card-id={card.id} drawable={native?'':undefined} hidden={!visible} className={`clip-card frame-${look.frame} ${inactive?'focus-muted':''} ${selectedIds.includes(card.id)?'selected':''} ${(motion.cards.some(c=>c.id===card.id)||motion.preview?.assignments.some(c=>c.id===card.id))?'moving':''} ${image?'has-image':''}`} style={{...sceneStyle(p),zIndex:layers.get(card.id),width:card.width||CARD_W,height:card.height||CARD_H,clipPath:`path('${framePath(look.frame,card.width||CARD_W,card.height||CARD_H)}')`,'--material-ink':contrastingText(look.color),'--material-note-bg':contrastingText(look.color)==='#ffffff'?'#00000022':'#ffffff99','--frame-left':insets.left+'px','--frame-right':insets.right+'px','--frame-top':insets.top+'px','--frame-bottom':insets.bottom+'px'} as React.CSSProperties} onPointerDownCapture={()=>lift(card.id)} onPointerDown={e=>{if((e.target as Element).closest('button,input,textarea,select,a,label,[contenteditable=true]'))onSelect(card.id,e.ctrlKey||e.metaKey||e.shiftKey);else begin(e,'cards',card.id);}} onDoubleClick={e=>{if(!(e.target instanceof HTMLTextAreaElement)&&!(e.target instanceof HTMLButtonElement))onOpen(card.id);}}>
-      <Frame shape={look.frame} width={card.width||CARD_W} height={card.height||CARD_H} color={look.color}/><header className="card-handle" onPointerDown={e=>begin(e,'cards',card.id)}><span className="card-kind">{card.kind==='article'?'文章':card.kind==='manual'?'筆記':'摘錄'}</span><div className="card-tag-dots">{card.tagIds.slice(0,4).map(id=>{const t=project.tags.find(t=>t.id===id);return t?<span key={id} style={{background:t.color}} title={t.title}/>:null;})}</div><button className="link-handle" aria-label={`從卡片 ${index+1} 建立關係`} onPointerDown={e=>begin(e,'link',card.id)} onClick={e=>{if(e.detail===0)onRequestRelation?.(card.id);}} title="拖曳連結；按 Enter 或空白鍵選擇關係">↗</button><span className="grip" aria-hidden="true">⠿</span></header>
-      <div className="card-content"><h2>{card.title}</h2>{image&&<CardThumbnail card={card}/>}<p className="card-excerpt">{card.workingText.slice(0,220)||'圖片材料'}</p><label className="card-note-label">我的筆記<textarea aria-label={`卡片筆記 ${index+1}`} value={card.note} placeholder="留下觀點與待查問題…" maxLength={500000} onChange={e=>onCard(card.id,{note:e.target.value})}/></label></div>
-      <footer className="card-source"><span className="source-dot"/><span>{sourceLabel(card.url)}</span><button onClick={()=>onOpen(card.id)} aria-label={`閱讀卡片 ${index+1}`}>閱讀全文 →</button></footer>
-      <button className="card-resize" aria-label={`調整卡片 ${index+1} 尺寸`} onPointerDown={e=>begin(e,'resize',card.id)} onClick={e=>{if(e.detail===0)openResize(card.id);}} title="拖曳調整，或按 Enter 輸入尺寸">◢</button>
-    </article>;
-  });
-  function endpoint(id:string){const c=sceneProject.cards.find(c=>c.id===id);if(!c||!matches(c))return undefined;const g=sceneProject.groups.find(g=>g.id===c.groupId);if(g?.collapsed){const p=pos(g,'groups');return{id:g.id,x:p.x,y:p.y,width:g.width,height:48};}const p=pos(c,'cards');return{id:c.id,x:p.x,y:p.y,width:c.width||CARD_W,height:c.height||CARD_H};}
+  // Card handlers need current selection and drag state even on a memoized card.
+  const actions=useRef({begin,lift,onOpen,onCard,onSelect,onRequestRelation,openResize});
+  useLayoutEffect(()=>{actions.current={begin,lift,onOpen,onCard,onSelect,onRequestRelation,openResize};});
+  const movingIds=new Set([...motion.cards,...(motion.preview?.assignments||[])].map(r=>r.id));
+  const cards=sceneProject.cards.map((card,index)=>
+    <BoardCard key={card.id} card={project.cards[index]} index={index} actions={actions}
+      tags={project.tags} native={native} visible={visibleCard(card)} selected={selectedIds.includes(card.id)}
+      inactive={!!((focusGroupId&&card.groupId!==focusGroupId)||(traceIds.length&&!traceIds.includes(card.id)))}
+      moving={movingIds.has(card.id)} layer={layers.get(card.id)} transform={sceneStyle(card)?.transform}
+      width={card.width||CARD_W} height={card.height||CARD_H} {...cardAppearance(card,sceneProject.groups)}/>);
+  const byId=new Map(sceneProject.cards.map(c=>[c.id,c]));
+  function endpoint(id:string){const c=byId.get(id);if(!c||!matches(c))return undefined;const g=sceneProject.groups.find(g=>g.id===c.groupId);if(g?.collapsed){const p=pos(g,'groups');return{id:g.id,x:p.x,y:p.y,width:g.width,height:48};}const p=pos(c,'cards');return{id:c.id,x:p.x,y:p.y,width:c.width||CARD_W,height:c.height||CARD_H};}
   const edges=new Map<string,{id:string;from:NonNullable<ReturnType<typeof endpoint>>;to:NonNullable<ReturnType<typeof endpoint>>;label:string;kind:string;count:number}>();
   for(const r of project.relations){const a=endpoint(r.from),b=endpoint(r.to);if(!a||!b||a.id===b.id)continue;const key=[a.id,b.id,r.kind].join(':');const existing=edges.get(key);if(existing)existing.count++;else edges.set(key,{id:r.id,from:a,to:b,label:r.label||r.kind,kind:r.kind,count:1});}
   const edgeGeometry=(a:{x:number;y:number;width:number;height:number},b:{x:number;y:number;width:number;height:number})=>{const right=b.x>=a.x,x1=a.x+(right?a.width:0),x2=b.x+(right?0:b.width),y1=a.y+a.height/2,y2=b.y+b.height/2,bend=Math.max(60,Math.abs(x2-x1)/2),sign=right?1:-1;return{d:`M ${x1} ${y1} C ${x1+sign*bend} ${y1},${x2-sign*bend} ${y2},${x2} ${y2}`,x:(x1+x2)/2,y:(y1+y2)/2};};
@@ -208,3 +211,23 @@ export function Board(props:Props){
   {resizeDraft&&<dialog ref={resizeDialog} className="app-dialog" aria-labelledby="card-size-title" onCancel={e=>{e.preventDefault();setResizeDraft(undefined);}} onClick={e=>{if(e.target===e.currentTarget)setResizeDraft(undefined);}}><section className="modal"><button className="modal-close" aria-label="關閉卡片尺寸設定" onClick={()=>setResizeDraft(undefined)}>×</button><h2 id="card-size-title">調整卡片尺寸</h2><p>主題框與鄰近材料會沿用拖曳調整的自適應規則，套用後可一次復原。</p><form onSubmit={applySize} noValidate><label>寬度（260–640 px）<input autoFocus type="number" min="260" max="640" step="1" aria-label="卡片寬度" value={resizeDraft.width} onChange={e=>{setResizeError('');setResizeDraft({...resizeDraft,width:e.target.value});}}/></label><label>高度（240–760 px）<input type="number" min="240" max="760" step="1" aria-label="卡片高度" value={resizeDraft.height} onChange={e=>{setResizeError('');setResizeDraft({...resizeDraft,height:e.target.value});}}/></label>{resizeError&&<p className="form-error" role="alert">{resizeError}</p>}<div className="modal-actions"><button className="button-light" type="button" onClick={()=>setResizeDraft(undefined)}>取消</button><button className="button-primary" type="submit">套用尺寸</button></div></form></section></dialog>}
   </div>;
 }
+
+type CardActions=Pick<Props,'onOpen'|'onSelect'|'onCard'|'onRequestRelation'>&{
+  begin:(event:PEvent,kind:Drag['kind'],id:string)=>void;
+  lift:(id:string)=>void;
+  openResize:(id:string)=>void;
+};
+type BoardCardProps=ReturnType<typeof cardAppearance>&{
+  card:Clip;index:number;actions:{current:CardActions};tags:Project['tags'];
+  native:boolean;visible:boolean;selected:boolean;inactive:boolean;moving:boolean;
+  layer?:number;transform?:string;width:number;height:number;
+};
+const BoardCard=memo(function BoardCard({card,index,actions,tags,native,visible,selected,inactive,moving,layer,transform,width,height,frame,color}:BoardCardProps){
+    const insets=frameInsets(frame),image=walkImages(card.editedDoc).length>0;
+    return <article key={card.id} data-scene-id={card.id} data-card-id={card.id} drawable={native?'':undefined} hidden={!visible} className={`clip-card frame-${frame} ${inactive?'focus-muted':''} ${selected?'selected':''} ${moving?'moving':''} ${image?'has-image':''}`} style={{transform,zIndex:layer,width:width,height:height,clipPath:`path('${framePath(frame,width,height)}')`,'--material-ink':contrastingText(color),'--material-note-bg':contrastingText(color)==='#ffffff'?'#00000022':'#ffffff99','--frame-left':insets.left+'px','--frame-right':insets.right+'px','--frame-top':insets.top+'px','--frame-bottom':insets.bottom+'px'} as React.CSSProperties} onPointerDownCapture={()=>actions.current.lift(card.id)} onPointerDown={e=>{if((e.target as Element).closest('button,input,textarea,select,a,label,[contenteditable=true]'))actions.current.onSelect(card.id,e.ctrlKey||e.metaKey||e.shiftKey);else actions.current.begin(e,'cards',card.id);}} onDoubleClick={e=>{if(!(e.target instanceof HTMLTextAreaElement)&&!(e.target instanceof HTMLButtonElement))actions.current.onOpen(card.id);}}>
+      <Frame shape={frame} width={width} height={height} color={color}/><header className="card-handle" onPointerDown={e=>actions.current.begin(e,'cards',card.id)}><span className="card-kind">{card.kind==='article'?'文章':card.kind==='manual'?'筆記':'摘錄'}</span><div className="card-tag-dots">{card.tagIds.slice(0,4).map(id=>{const t=tags.find(t=>t.id===id);return t?<span key={id} style={{background:t.color}} title={t.title}/>:null;})}</div><button className="link-handle" aria-label={`從卡片 ${index+1} 建立關係`} onPointerDown={e=>actions.current.begin(e,'link',card.id)} onClick={e=>{if(e.detail===0)actions.current.onRequestRelation?.(card.id);}} title="拖曳連結；按 Enter 或空白鍵選擇關係">↗</button><span className="grip" aria-hidden="true">⠿</span></header>
+      <div className="card-content"><h2>{card.title}</h2>{image&&<CardThumbnail card={card}/>}<p className="card-excerpt">{card.workingText.slice(0,220)||'圖片材料'}</p><label className="card-note-label">我的筆記<textarea aria-label={`卡片筆記 ${index+1}`} value={card.note} placeholder="留下觀點與待查問題…" maxLength={500000} onChange={e=>actions.current.onCard(card.id,{note:e.target.value})}/></label></div>
+      <footer className="card-source"><span className="source-dot"/><span>{sourceLabel(card.url)}</span><button onClick={()=>actions.current.onOpen(card.id)} aria-label={`閱讀卡片 ${index+1}`}>閱讀全文 →</button></footer>
+      <button className="card-resize" aria-label={`調整卡片 ${index+1} 尺寸`} onPointerDown={e=>actions.current.begin(e,'resize',card.id)} onClick={e=>{if(e.detail===0)actions.current.openResize(card.id);}} title="拖曳調整，或按 Enter 輸入尺寸">◢</button>
+    </article>;
+});

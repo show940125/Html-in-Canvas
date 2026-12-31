@@ -78,14 +78,14 @@ export function createClip(capture: Capture, index: number): Clip {
   return { id: crypto.randomUUID(), kind: capture.kind, title: capture.title, originalText: capture.text, workingText: capture.text, originalDoc: structuredClone(doc), editedDoc: structuredClone(doc), note: '', url: capture.url, capturedAt: capture.capturedAt, x: 48 + index % 3 * 344, y: 48 + Math.floor(index / 3) * 416, tagIds: [],width:308,height:374 };
 }
 export function normalizeProject(p: Project): Project {
-  return { ...p, groups:p.groups||[],tags:p.tags||[],relations:p.relations||[],outline:p.outline||{groupIds:[],cardIds:p.cards.map(c=>c.id)},print:{...p.print,includeGraph:p.print.includeGraph??true},cards:p.cards.map(c=>({...c,tagIds:c.tagIds||[],originalDoc:c.originalDoc||textDoc(c.originalText),editedDoc:c.editedDoc||textDoc(c.workingText)})) };
+  return { ...p, groups:p.groups||[],tags:p.tags||[],relations:p.relations||[],outline:p.outline||{groupIds:[],cardIds:p.cards.map(c=>c.id)},print:{...p.print,includeGraph:p.print.includeGraph??true},cards:p.cards.map(c=>c.tagIds&&c.originalDoc&&c.editedDoc?c:{...c,tagIds:c.tagIds||[],originalDoc:c.originalDoc||textDoc(c.originalText),editedDoc:c.editedDoc||textDoc(c.workingText)}) };
 }
 export function exportProject(project: Project): string { return JSON.stringify({ format: 'canvas-clipper', version: 3, project: { ...project, title: project.title.trim() || '未命名專案' } }, null, 2); }
 function finite(v: unknown,min: number,max: number): v is number { return typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max; }
 export function validateProject(value: unknown, remap=true): Project {
   if(!value||typeof value!=='object')throw new Error('備份缺少專案。');
   const p=value as Project;
-  if(typeof p.title!=='string'||!p.title.trim()||p.title.length>200||!Array.isArray(p.cards)||p.cards.length>1000||!p.view||!finite(p.view.zoom,.5,2)||!finite(p.view.x,-1e7,1e7)||!finite(p.view.y,-1e7,1e7)||!p.print||![10,12,14,16].includes(p.print.fontSize)||![1.4,1.6,1.8,2].includes(p.print.lineHeight))throw new Error('備份的專案、視角或排版資料不完整。');
+  if(typeof p.title!=='string'||!p.title.trim()||p.title.length>200||!Array.isArray(p.cards)||p.cards.length>1000||!p.view||!finite(p.view.zoom,.3,2)||!finite(p.view.x,-1e7,1e7)||!finite(p.view.y,-1e7,1e7)||!p.print||![10,12,14,16].includes(p.print.fontSize)||![1.4,1.6,1.8,2].includes(p.print.lineHeight))throw new Error('備份的專案、視角或排版資料不完整。');
   const ids=new Set<string>(),mapping=new Map<string,string>();
   const id=(old:unknown)=>{if(typeof old!=='string'||!old||ids.has(old))throw new Error('備份含無效或重複的 ID。');ids.add(old);const next=remap?crypto.randomUUID():old;mapping.set(old,next);return next;};
   const cards=p.cards.map(c=>{
@@ -114,9 +114,17 @@ export function addRelation(p:Project,from:string,to:string,kind:Relation['kind'
   if(from===to||!p.cards.some(c=>c.id===from)||!p.cards.some(c=>c.id===to)||p.relations.some(r=>r.from===from&&r.to===to&&r.kind===kind))return p;
   return {...p,relations:[...p.relations,{id,from,to,kind,label:''}]};
 }
+export function retainValidProgress(p:Project):Project{
+  const id=p.readingProgress?.cardId;
+  return !id||p.cards.some(c=>c.id===id)?p:{...p,readingProgress:undefined};
+}
 export function removeCard(p:Project,id:string):Project{return{...p,readingProgress:p.readingProgress?.cardId===id?undefined:p.readingProgress,cards:p.cards.filter(c=>c.id!==id),relations:p.relations.filter(r=>r.from!==id&&r.to!==id),outline:{...p.outline,cardIds:p.outline.cardIds.filter(c=>c!==id)}};}
-export function orderedCards(p:Project):Clip[]{const order=new Map(p.outline.cardIds.map((id,i)=>[id,i]));return [...p.cards].sort((a,b)=>(order.get(a.id)??1e6)-(order.get(b.id)??1e6));}
-export function orderedGroups(p:Project):Group[]{const order=new Map(p.outline.groupIds.map((id,i)=>[id,i]));return [...p.groups].sort((a,b)=>(order.get(a.id)??1e6)-(order.get(b.id)??1e6));}
+function ordered<T extends {id:string}>(items:T[],ids:string[]){
+  const rank=new Map(ids.map((id,i)=>[id,i]));
+  return [...items].sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+}
+export const orderedCards=(p:Project)=>ordered(p.cards,p.outline.cardIds);
+export const orderedGroups=(p:Project)=>ordered(p.groups,p.outline.groupIds);
 export function sourceLabel(url: string): string { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return '手動筆記'; } }
 export function timeLabel(iso: string): string { return new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }); }
 

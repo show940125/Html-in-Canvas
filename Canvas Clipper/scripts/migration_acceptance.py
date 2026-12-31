@@ -51,6 +51,7 @@ try:
    # Use a real FileSystemDirectoryHandle and native writer. Only the chooser is
    # substituted; native Windows directory picking remains a manual check.
    page.evaluate('''()=>{window.showDirectoryPicker=async()=>await (await navigator.storage.getDirectory()).getDirectoryHandle('acceptance-backups',{create:true});}''')
+   page.locator('.motion-details summary').click()
    page.get_by_role('button',name='選擇／重新授權資料夾',exact=True).click()
    page.get_by_role('button',name='將全部專案備份到資料夾',exact=True).click()
    page.wait_for_function('()=>document.querySelector(".backup-folder").textContent.includes("上次成功")')

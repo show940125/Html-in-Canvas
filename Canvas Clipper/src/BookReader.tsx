@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RichContent, RichEditor } from './RichContent';
 import { BookSurface, type BookTurn } from './BookSurface';
 import { BookStatus, type BookPhase } from './BookStatus';
@@ -59,7 +59,7 @@ export function BookReader({project,initialCardId,onClose,onRead,onProgress,onCa
   const spread = dimensions.width >= 1100 ? 2 : 1;
   const width = Math.max(260,Math.floor(Math.min((dimensions.width-24)/spread,(dimensions.height-16)/Math.SQRT2)));
   const height = Math.floor(width*Math.SQRT2);
-  const docKey = JSON.stringify(cards.map(c => [c.id,c.title,c.editedDoc]));
+  const docKey = useMemo(()=>JSON.stringify(cards.map(c => [c.id,c.title,c.editedDoc])),[project.cards,project.groups,project.outline]);
   const current = project.cards.find(c => c.id === pages[index]?.cardId);
   const blocked = busy || !!error;
 

@@ -8,11 +8,11 @@
 
 收集網頁圖文、並排閱讀、主題分類、標籤、關係連線、完整本機備份及可搜尋 PDF。
 
-**Canvas Clipper v0.6.0** 加入書本排頁復原、備份拖放、空白專案的收集引導，以及可辨識同名材料的搜尋。主題右上角 ⚙ 可設定框型、配色與文章樣式繼承。
+**Canvas Clipper v0.7.0** 更新閱讀桌與收集選單，加快大量卡片拖曳，修復復原後的失效閱讀位置，以及 30% 至未滿 50% 縮放的備份還原。
 
-![Canvas Clipper v0.5 閱讀工作台](docs/media/canvas-clipper-v05.png)
+![Canvas Clipper v0.7.0 閱讀桌與新增材料選單](docs/media/canvas-clipper-v07.png)
 
-[下載 v0.6.0](https://github.com/show940125/Html-in-Canvas/releases/tag/canvas-clipper-v0.6.0) · [使用指南](Canvas%20Clipper/GUIDE.html) · [UX 更新與後續候選](docs/UX_REFINEMENT.md) · [技術架構](docs/architecture.md) · [v0.3 操作影片](docs/media/canvas-clipper-v03.mp4)
+[下載 v0.7.0](https://github.com/show940125/Html-in-Canvas/releases/tag/canvas-clipper-v0.7.0) · [使用指南](Canvas%20Clipper/GUIDE.html) · [測試紀錄與限制](Canvas%20Clipper/ACCEPTANCE-0.7.md) · [技術架構](docs/architecture.md) · [v0.3 操作影片](docs/media/canvas-clipper-v03.mp4)
 
 - **磁吸自適應**：放下前預覽橫向／縱向插入，主題伸縮、周邊局部讓位，整次變更一步復原。
 - **自己的工作區**：三區收合、六組主題色、深淺模式、六種框型及可調卡片尺寸。

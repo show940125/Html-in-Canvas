@@ -12,6 +12,16 @@ export function fitGroup(group:Group,cards:Rect[]):Group{
   if(!cards.length)return{...group,width:360,height:160};const b=bounds(cards);
   return{...group,x:b.x-PADDING,y:b.y-HEADER-PADDING,width:Math.max(360,b.width+PADDING*2),height:Math.max(160,b.height+HEADER+PADDING*2)};
 }
+// Every move clears the blocking rectangle in the chosen direction.
+// Its trailing edge can never be crossed again during this sweep.
+function clearCollisions(r:Rect,placed:Rect[],axis:'x'|'y',direction:number){
+  const size=axis==='x'?'width':'height';
+  for(let pass=0;pass<placed.length;pass++){
+    const hit=placed.find(p=>intersects(r,p,GAP-.01));
+    if(!hit)break;
+    r[axis]=direction>0?hit[axis]+hit[size]+GAP:hit[axis]-r[size]-GAP;
+  }
+}
 export function computeDropPreview(project:Project,intent:DragIntent):DropPreview{
   const moving=new Set(intent.ids),cards=new Map(project.cards.map(c=>[c.id,cardRect(c)]));
   const selected=project.cards.filter(c=>moving.has(c.id)).map(c=>({...cardRect(c),...(intent.resize||{}),x:c.x+(intent.resize?0:intent.dx),y:c.y+(intent.resize?0:intent.dy)}));
@@ -34,7 +44,7 @@ export function computeDropPreview(project:Project,intent:DragIntent):DropPrevie
       const sx=x-block.x,sy=y-block.y;selected.forEach(c=>{c.x+=sx;c.y+=sy;});
       // Directional sweep yields a deterministic collision-free local layout.
       const placed=[bounds(selected)];
-      for(const other of others.sort((a,b)=>direction*(a[axis]-b[axis])||a.id.localeCompare(b.id))){const r={...other};for(let pass=0;pass<=others.length;pass++){const hit=placed.find(p=>intersects(r,p,GAP-.01));if(!hit)break;r[axis]=direction>0?hit[axis]+(axis==='x'?hit.width:hit.height)+GAP:hit[axis]-(axis==='x'?r.width:r.height)-GAP;}cards.set(r.id,r);placed.push(r);}
+      for(const other of others.sort((a,b)=>direction*(a[axis]-b[axis])||a.id.localeCompare(b.id))){const r={...other};clearCollisions(r,placed,axis,direction);cards.set(r.id,r);placed.push(r);}
     }else{const sx=target.x+PADDING-block.x,sy=target.y+HEADER+PADDING-block.y;selected.forEach(c=>{c.x+=sx;c.y+=sy;});}
     hint=`${axis==='x'?'橫向':'縱向'}吸附 · ${target.title}`;
   }else if(target?.collapsed)hint='停留以展開主題 · '+target.title;
@@ -42,20 +52,28 @@ export function computeDropPreview(project:Project,intent:DragIntent):DropPrevie
   const assignments=intent.ids.map(id=>({id,groupId:target?.id}));
   const membership=new Map(project.cards.map(c=>[c.id,moving.has(c.id)?target?.id:c.groupId]));
   const touched=new Set([target?.id,...project.cards.filter(c=>moving.has(c.id)).map(c=>c.groupId)].filter(Boolean));
-  const groups=project.groups.map(g=>{const next=touched.has(g.id)?fitGroup(g,[...cards.values()].filter(c=>membership.get(c.id)===g.id)):g;return{...next,collapsed:g.id===intent.expandedGroup?false:g.collapsed};});
+  const members=new Map<string,Rect[]>();
+  for(const r of cards.values()){
+    const id=membership.get(r.id);
+    if(id){if(!members.has(id))members.set(id,[]);members.get(id)!.push(r);}
+  }
+  const groups=project.groups.map(g=>{const next=touched.has(g.id)?fitGroup(g,members.get(g.id)||[]):g;return{...next,collapsed:g.id===intent.expandedGroup?false:g.collapsed};});
   const active=groups.find(g=>g.id===target?.id);
   if(active){
     // Move only top-level collisions, carrying every member with its group.
     const nodes:Rect[]=[groupRect(active)];
     const neighbors=[...groups.filter(g=>g.id!==active.id).map(g=>({...groupRect(g),kind:'group' as const})),...[...cards.values()].filter(c=>!membership.get(c.id)&&!moving.has(c.id)).map(c=>({...c,kind:'card' as const}))].sort((a,b)=>direction*(a[axis]-b[axis])||a.id.localeCompare(b.id));
-    for(const node of neighbors){const r={...node};for(let pass=0;pass<=neighbors.length;pass++){const hit=nodes.find(p=>intersects(r,p,GAP-.01));if(!hit)break;r[axis]=direction>0?hit[axis]+(axis==='x'?hit.width:hit.height)+GAP:hit[axis]-(axis==='x'?r.width:r.height)-GAP;}
+    for(const node of neighbors){const r={...node};clearCollisions(r,nodes,axis,direction);
       const dx=r.x-node.x,dy=r.y-node.y;
-      if(dx||dy){if(node.kind==='group'){const g=groups.find(g=>g.id===node.id)!;g.x+=dx;g.y+=dy;for(const c of cards.values())if(membership.get(c.id)===g.id){c.x+=dx;c.y+=dy;}}else cards.set(node.id,r);nodes.push(r);}
+      if(dx||dy){if(node.kind==='group'){const g=groups.find(g=>g.id===node.id)!;g.x+=dx;g.y+=dy;for(const c of members.get(g.id)||[]){c.x+=dx;c.y+=dy;}}else cards.set(node.id,{...cards.get(node.id)!,x:r.x,y:r.y});nodes.push(r);}
     }
   }
-  const changed=[...cards.values()].filter(r=>{const c=project.cards.find(c=>c.id===r.id)!;return c.x!==r.x||c.y!==r.y;});
+  const changed=project.cards.filter(c=>{const r=cards.get(c.id)!;return c.x!==r.x||c.y!==r.y;});
   return{targetGroupId:target?.id,cardRects:[...cards.values()],groupRects:groups.map(g=>({...g})),displacedNodes:changed.filter(c=>!moving.has(c.id)).map(c=>c.id),insertionHint:hint,assignments};
 }
 export function applyDrop(project:Project,preview:DropPreview):Project{
-  return{...project,cards:project.cards.map(c=>{const r=preview.cardRects.find(r=>r.id===c.id),a=preview.assignments.find(a=>a.id===c.id);return{...c,...(r?{x:r.x,y:r.y,width:r.width,height:r.height}:{}),...(a?{groupId:a.groupId}:{})};}),groups:project.groups.map(g=>{const r=preview.groupRects.find(r=>r.id===g.id);return r?{...g,x:r.x,y:r.y,width:r.width,height:r.height,collapsed:r.collapsed}:g;})};
+  const cards=new Map(preview.cardRects.map(r=>[r.id,r]));
+  const assignments=new Map(preview.assignments.map(a=>[a.id,a]));
+  const groups=new Map(preview.groupRects.map(g=>[g.id,g]));
+  return{...project,cards:project.cards.map(c=>{const r=cards.get(c.id),a=assignments.get(c.id);return{...c,...(r?{x:r.x,y:r.y,width:r.width,height:r.height}:{}),...(a?{groupId:a.groupId}:{})};}),groups:project.groups.map(g=>{const r=groups.get(g.id);return r?{...g,x:r.x,y:r.y,width:r.width,height:r.height,collapsed:r.collapsed}:g;})};
 }

@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { newProject, normalizeProject, type Project } from './model';
+import { newProject, normalizeProject, retainValidProgress, type Project } from './model';
 export interface Asset { id: string; blob: Blob; mime: string; width: number; height: number; sourceUrl: string; createdAt: string }
 interface ClipperDB extends DBSchema {
   projects: { key: string; value: Project };
@@ -28,7 +28,7 @@ export async function updateProject(id: string, edit: (project: Project) => Proj
   const tx = db.transaction('projects', 'readwrite');
   const existing = await tx.store.get(id);
   if (!existing) { tx.abort(); throw new Error('找不到專案，請重新開啟整理台。'); }
-  const next = edit(normalizeProject(existing));
+  const next = retainValidProgress(edit(normalizeProject(existing)));
   next.updatedAt = new Date().toISOString();
   await tx.store.put(next);
   await tx.done;

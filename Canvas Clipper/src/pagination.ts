@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+const graphemes=new Intl.Segmenter('zh-Hant',{granularity:'grapheme'});
 export interface PageSegment{nodePath:number[];start:number;end:number;}
 export interface BookPage{cardId:string;title:string;html:string;text:string;segments:PageSegment[];}
 export interface PageSource{cardId:string;title:string;element:HTMLElement;}
@@ -27,9 +28,9 @@ export async function paginate(sources:PageSource[],host:HTMLElement,width:numbe
     whole.remove();
     // Atomic images are moved intact to a fresh page after size containment.
     if(element.querySelector('img')||!length){flush();append(whole,index,blockOffset,blockOffset+length);if(!fits())throw new Error('這個圖文區塊無法排入閱讀頁，請縮小圖片或視窗放大後重試。');blockOffset+=length;continue;}
-    const cuts=[0,...Array.from(new Intl.Segmenter('zh-Hant',{granularity:'grapheme'}).segment(text),s=>s.index+s.segment.length)];let start=0;
-    while(start<length){if(signal.aborted)throw new DOMException('Pagination cancelled','AbortError');let lo=cuts.findIndex(n=>n>start),hi=cuts.length-1,best=start;
-      while(lo<=hi){const middle=(lo+hi)>>1,end=cuts[middle],part=fragment(element,start,end);box.append(part);const fit=fits();part.remove();if(fit){best=end;lo=middle+1;}else hi=middle-1;}
+    const cuts=[0,...Array.from(graphemes.segment(text),s=>s.index+s.segment.length)];let start=0,first=1;
+    while(start<length){if(signal.aborted)throw new DOMException('Pagination cancelled','AbortError');let lo=first,hi=cuts.length-1,best=start;
+      while(lo<=hi){const middle=(lo+hi)>>1,end=cuts[middle],part=fragment(element,start,end);box.append(part);const fit=fits();part.remove();if(fit){best=end;first=lo=middle+1;}else hi=middle-1;}
       if(best===start){if(box.childNodes.length){flush();continue;}throw new Error('頁面高度不足，請放大閱讀視窗。');}
       append(fragment(element,start,best),index,blockOffset+start,blockOffset+best);start=best;if(start<length)flush();
       if(pages.length%8===0)await new Promise<void>(resolve=>setTimeout(resolve,0));

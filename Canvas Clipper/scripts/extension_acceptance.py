@@ -8,7 +8,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
-import json, traceback, uuid, time
+import sys, json, traceback, uuid, time
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
 
@@ -44,7 +44,9 @@ try:
         workspace=context.new_page();workspace_urls=[]
         workspace.on('framenavigated',lambda frame:workspace_urls.append(frame.url) if frame==workspace.main_frame else None)
         workspace.goto(f'chrome-extension://{extension_id}/index.html');workspace.wait_for_load_state('networkidle')
-        workspace.get_by_role('button',name='新增卡片',exact=True).wait_for()
+        workspace.get_by_role('button',name='新增材料',exact=True).wait_for()
+        version=workspace.evaluate('chrome.runtime.getManifest().version')
+        check('workbench version matches installed manifest',workspace.get_by_text(f'互動式閱讀桌 · {version}',exact=True).is_visible(),version)
         check('extension origin supports native Canvas',workspace.locator('.board-surface').get_attribute('data-mode')=='native')
         source=context.new_page()
         def trigger(page):
@@ -80,6 +82,8 @@ try:
                 while time.monotonic()<deadline:
                     value=evaluate(expression)
                     if value:return value
+                    error=evaluate("document.querySelector('.popup-error')?.textContent")
+                    if error:raise AssertionError(f'{source.url}: {error}')
                     source.wait_for_timeout(30)
                 raise TimeoutError('Popup state did not become ready: '+expression)
             def click_at(dom,may_close=False):
@@ -134,12 +138,20 @@ try:
         workspace.screenshot(path=str(OUT/'extension-native.png'))
         # Three actual public documentation sites, in addition to controlled
         # fixtures. No login, content upload, or background host permission.
-        for index,(live_url,phrase) in enumerate([
-            ('https://developer.chrome.com/blog/html-in-canvas','HTML-in-Canvas'),
+        live_sites=[
+            ('https://developer.chrome.com/blog/html-in-canvas?hl=zh-tw','canvas'),
             ('https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API','canvas'),
             ('https://react.dev/learn','React'),
-        ]):
-            source.goto(live_url,wait_until='domcontentloaded',timeout=45000)
+        ] if '--live' in sys.argv else []
+        if not live_sites:print('SEPARATE CHECK: add --live for public documentation sites')
+        expected_count=4+len(live_sites)
+        for index,(live_url,phrase) in enumerate(live_sites):
+            response=source.goto(live_url,wait_until='domcontentloaded',timeout=45000)
+            check('live source available '+live_url,bool(response and response.ok),response.status if response else None)
+            # Locale redirects replace the active tab's document and revoke transient access.
+            source.wait_for_function("()=>document.readyState==='complete' && document.body.innerText.length>300")
+            source.bring_to_front()
+            source.wait_for_function("()=>document.visibilityState==='visible'")
             trigger(source)
             deadline=time.monotonic()+5
             targets=cdp.send('Target.getTargets')['targetInfos']
@@ -167,9 +179,9 @@ try:
             source.wait_for_timeout(50);targets=cdp.send('Target.getTargets')['targetInfos']
         popup_target=next(t['targetId'] for t in targets if t.get('url')==f'chrome-extension://{extension_id}/popup.html')
         click_popup(popup_target,original['id'])
-        workspace.wait_for_function('()=>document.querySelectorAll(".clip-card").length===7')
+        workspace.wait_for_function('n=>document.querySelectorAll(".clip-card").length===n',arg=expected_count)
         rows=project_rows();chosen=next(row for row in rows if row['id']==original['id']);untouched=next(row for row in rows if row['id']==other['id'])
-        check('capture writes only selected destination',len(chosen['ids'])==7 and not untouched['ids'],rows)
+        check('capture writes only selected destination',len(chosen['ids'])==expected_count and not untouched['ids'],rows)
         new_id=next(value for value in chosen['ids'] if value not in original['ids'])
         check('view navigation identifies newly captured material',any(parse_qs(urlparse(url).query).get('clip')==[new_id] for url in workspace_urls),workspace_urls[-4:])
         workspace.wait_for_function('(id)=>document.querySelector(`[data-card-id="${id}"]`)?.classList.contains("selected")',arg=new_id)
@@ -189,7 +201,7 @@ try:
         workers=[t for t in cdp.send('Target.getTargets')['targetInfos'] if t['type']=='service_worker' and extension_id in t.get('url','')]
         check('MV3 background worker registered',bool(workers))
         workspace.reload();workspace.wait_for_load_state('networkidle')
-        check('extension IndexedDB persists across workspace reload',workspace.locator('.clip-card').count()==7)
+        check('extension IndexedDB persists across workspace reload',workspace.locator('.clip-card').count()==expected_count)
         context.close()
 except Exception:
     results.append({'name':'unexpected_failure','passed':False,'details':traceback.format_exc()})

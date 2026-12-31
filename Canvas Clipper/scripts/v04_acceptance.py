@@ -13,7 +13,7 @@ def check(name,value,detail=None):
  checks.append(dict(name=name,passed=bool(value),detail=detail));print(('PASS ' if value else 'FAIL ')+name,flush=True)
  if not value:raise AssertionError((name,detail))
 def settle(page):
- page.wait_for_timeout(320);page.wait_for_function('()=>document.querySelector(".board-surface").dataset.layoutMotion==="idle"');page.locator('.save-state.saved').wait_for()
+ page.wait_for_timeout(320);page.wait_for_function('()=>document.querySelector(".board-surface").dataset.layoutMotion==="idle"');page.locator('.save-state.saved').wait_for(state='attached')
 def data(page):
  return page.evaluate('''async()=>{const db=await new Promise(r=>{const q=indexedDB.open('canvas-clipper');q.onsuccess=()=>r(q.result)});const rows=await new Promise(r=>{const q=db.transaction('projects').objectStore('projects').getAll();q.onsuccess=()=>r(q.result)});db.close();return rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0]}''')
 def point(page,loc,dx=20,dy=15):
@@ -77,7 +77,7 @@ try:
      if mode=='native':
       paints=page.locator('.native-canvas').get_attribute('data-paints');page.wait_for_timeout(220);check('native idle scene stops repainting',page.locator('.native-canvas').get_attribute('data-paints')==paints)
      page.get_by_role('button',name='主題與介面',exact=True).click();settings=page.get_by_role('dialog',name='主題與介面');slider=settings.get_by_role('slider',name='閱讀字級');slider.focus();slider.press('End');settings.get_by_role('button',name='完成',exact=True).click();page.reload();page.wait_for_load_state('networkidle');settle(page);check(mode+' font size persists after reload',cards.first.locator('h2').evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')==23)
-     page.get_by_role('button',name='定位材料',exact=False).count() # aria name is used below
+     page.locator('.card-list-select').first.click();settle(page) # reload clears selection
      page.get_by_role('button',name='找回選取材料',exact=True).click();settle(page);b=cards.first.bounding_box();board=page.locator('.board-surface').bounding_box();check(mode+' recover control locates a visible material',b['y']>=board['y'] and b['y']+b['height']<=board['y']+board['height']+1)
      page.set_viewport_size({'width':600,'height':900});settle(page);check(mode+' narrow workspace has no horizontal overflow',page.evaluate('document.documentElement.scrollWidth<=innerWidth'));page.get_by_role('button',name='展開左側欄',exact=True).click();settle(page);page.get_by_role('button',name='展開右側欄',exact=True).click();settle(page);check(mode+' edge controls retain one drawer at a time',page.locator('.app-v3').get_attribute('data-left')=='closed' and page.locator('.app-v3').get_attribute('data-right')=='open');page.screenshot(path=str(OUT/(mode+'-narrow.png')))
      check(mode+' no unhandled runtime errors',not errors,errors)

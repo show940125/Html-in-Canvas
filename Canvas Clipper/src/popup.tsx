@@ -4,6 +4,8 @@ import { currentProject, listProjects } from './storage';
 import type { Project } from './model';
 import './styles.css';
 import './popup-workbench.css';
+import './motion.css';
+import './motion-clipper.css';
 function Popup() {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [projects, setProjects] = useState<Project[]>([]), [projectId, setProjectId] = useState(''), [loading, setLoading] = useState(true);
